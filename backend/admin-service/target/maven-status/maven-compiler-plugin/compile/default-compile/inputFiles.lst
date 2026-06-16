@@ -1,0 +1,13 @@
+C:\Users\saumi\Downloads\ShopSphere\backend\admin-service\src\main\java\com\shopsphere\admin\AdminApplication.java
+C:\Users\saumi\Downloads\ShopSphere\backend\admin-service\src\main\java\com\shopsphere\admin\config\RabbitMQConfig.java
+C:\Users\saumi\Downloads\ShopSphere\backend\admin-service\src\main\java\com\shopsphere\admin\config\SecurityConfig.java
+C:\Users\saumi\Downloads\ShopSphere\backend\admin-service\src\main\java\com\shopsphere\admin\config\SwaggerConfig.java
+C:\Users\saumi\Downloads\ShopSphere\backend\admin-service\src\main\java\com\shopsphere\admin\controller\AdminController.java
+C:\Users\saumi\Downloads\ShopSphere\backend\admin-service\src\main\java\com\shopsphere\admin\entity\LowStockAlert.java
+C:\Users\saumi\Downloads\ShopSphere\backend\admin-service\src\main\java\com\shopsphere\admin\entity\ProcessedMessage.java
+C:\Users\saumi\Downloads\ShopSphere\backend\admin-service\src\main\java\com\shopsphere\admin\feign\OrderFeignClient.java
+C:\Users\saumi\Downloads\ShopSphere\backend\admin-service\src\main\java\com\shopsphere\admin\listener\MetricsListener.java
+C:\Users\saumi\Downloads\ShopSphere\backend\admin-service\src\main\java\com\shopsphere\admin\model\AdminMetrics.java
+C:\Users\saumi\Downloads\ShopSphere\backend\admin-service\src\main\java\com\shopsphere\admin\repository\LowStockAlertRepository.java
+C:\Users\saumi\Downloads\ShopSphere\backend\admin-service\src\main\java\com\shopsphere\admin\repository\MetricsRepository.java
+C:\Users\saumi\Downloads\ShopSphere\backend\admin-service\src\main\java\com\shopsphere\admin\repository\ProcessedMessageRepository.java

@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrderController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.shopsphere.order.controller</a> &gt; <span class="el_source">OrderController.java</span></div><h1>OrderController.java</h1><pre class="source lang-java linenums">package com.shopsphere.order.controller;
+
+import com.shopsphere.common.dto.ApiResponse;
+import com.shopsphere.order.dto.*;
+import com.shopsphere.order.service.OrderService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+import static com.shopsphere.common.constants.AppConstants.HEADER_USER_ID;
+
+@RestController
+@RequestMapping(&quot;/orders&quot;)
+<span class="nc" id="L19">@RequiredArgsConstructor</span>
+@Tag(name = &quot;Order Controller&quot;, description = &quot;Endpoints for managing carts, checkout, and orders&quot;)
+public class OrderController {
+
+    private final OrderService orderService;
+
+    // --- CART ---
+
+    @GetMapping(&quot;/cart&quot;)
+    @Operation(summary = &quot;Get user cart&quot;, description = &quot;Retrieve the current shopping cart for the authenticated user&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;CartDTO&gt;&gt; getCart(
+            @Parameter(description = &quot;Authenticated User ID&quot;, example = &quot;1&quot;)
+            @RequestHeader(name = HEADER_USER_ID) Long userId) {
+<span class="nc" id="L32">        return ResponseEntity.ok(ApiResponse.success(orderService.getCart(userId), &quot;Cart fetched&quot;));</span>
+    }
+
+    @PostMapping(&quot;/cart&quot;)
+    @Operation(summary = &quot;Add item to cart&quot;, description = &quot;Add a product to the user's shopping cart&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;CartDTO&gt;&gt; addToCart(
+            @Parameter(description = &quot;Authenticated User ID&quot;, example = &quot;1&quot;)
+            @RequestHeader(name = HEADER_USER_ID) Long userId,
+            @RequestBody CartItemRequest request) {
+<span class="nc" id="L41">        return ResponseEntity.ok(ApiResponse.success(orderService.addToCart(userId, request), &quot;Added to cart&quot;));</span>
+    }
+
+    @DeleteMapping(&quot;/cart/{itemId}&quot;)
+    @Operation(summary = &quot;Remove item from cart&quot;, description = &quot;Remove a specific item from the user's shopping cart&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;Void&gt;&gt; removeFromCart(
+            @Parameter(description = &quot;Authenticated User ID&quot;, example = &quot;1&quot;)
+            @RequestHeader(name = HEADER_USER_ID) Long userId,
+            @Parameter(description = &quot;Cart Item ID to remove&quot;, example = &quot;101&quot;)
+            @PathVariable(name = &quot;itemId&quot;) Long itemId) {
+<span class="nc" id="L51">        orderService.removeFromCart(userId, itemId);</span>
+<span class="nc" id="L52">        return ResponseEntity.ok(ApiResponse.success(null, &quot;Removed from cart&quot;));</span>
+    }
+
+    // --- CHECKOUT ---
+
+    @PostMapping(&quot;/checkout/start&quot;)
+    @Operation(summary = &quot;Start checkout&quot;, description = &quot;Initialize the checkout process for the current cart&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;OrderDTO&gt;&gt; checkoutStart(
+            @Parameter(description = &quot;Authenticated User ID&quot;, example = &quot;1&quot;)
+            @RequestHeader(name = HEADER_USER_ID) Long userId) {
+<span class="nc" id="L62">        return ResponseEntity.ok(ApiResponse.success(orderService.checkoutStart(userId), &quot;Checkout started&quot;));</span>
+    }
+
+    @PostMapping(&quot;/checkout/{orderId}/address&quot;)
+    @Operation(summary = &quot;Set checkout address&quot;, description = &quot;Provide the shipping address for the order&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;OrderDTO&gt;&gt; checkoutAddress(
+            @Parameter(description = &quot;Authenticated User ID&quot;, example = &quot;1&quot;)
+            @RequestHeader(name = HEADER_USER_ID) Long userId,
+            @Parameter(description = &quot;Order ID&quot;, example = &quot;5001&quot;)
+            @PathVariable(name = &quot;orderId&quot;) Long orderId,
+            @RequestBody AddressRequest request) {
+<span class="nc" id="L73">        return ResponseEntity.ok(ApiResponse.success(orderService.checkoutAddress(userId, orderId, request), &quot;Address updated&quot;));</span>
+    }
+
+    @PostMapping(&quot;/checkout/{orderId}/delivery&quot;)
+    @Operation(summary = &quot;Set delivery method&quot;, description = &quot;Select the delivery method for the order&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;OrderDTO&gt;&gt; checkoutDelivery(
+            @Parameter(description = &quot;Authenticated User ID&quot;, example = &quot;1&quot;)
+            @RequestHeader(name = HEADER_USER_ID) Long userId,
+            @Parameter(description = &quot;Order ID&quot;, example = &quot;5001&quot;)
+            @PathVariable(name = &quot;orderId&quot;) Long orderId,
+            @RequestBody DeliveryRequest request) {
+<span class="nc" id="L84">        return ResponseEntity.ok(ApiResponse.success(orderService.checkoutDelivery(userId, orderId, request), &quot;Delivery method updated&quot;));</span>
+    }
+
+    @PostMapping(&quot;/checkout/{orderId}/payment&quot;)
+    @Operation(summary = &quot;Process payment&quot;, description = &quot;Initialize payment for the order&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;PaymentDTO&gt;&gt; checkoutPayment(
+            @Parameter(description = &quot;Authenticated User ID&quot;, example = &quot;1&quot;)
+            @RequestHeader(name = HEADER_USER_ID) Long userId,
+            @Parameter(description = &quot;Order ID&quot;, example = &quot;5001&quot;)
+            @PathVariable(name = &quot;orderId&quot;) Long orderId,
+            @RequestBody PaymentRequest request) {
+<span class="nc" id="L95">        return ResponseEntity.ok(ApiResponse.success(orderService.checkoutPayment(userId, orderId, request), &quot;Payment initialized&quot;));</span>
+    }
+
+    @PostMapping(&quot;/checkout/{orderId}/place&quot;)
+    @Operation(summary = &quot;Place order&quot;, description = &quot;Finalize and place the order&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;OrderDTO&gt;&gt; placeOrder(
+            @Parameter(description = &quot;Authenticated User ID&quot;, example = &quot;1&quot;)
+            @RequestHeader(name = HEADER_USER_ID) Long userId,
+            @Parameter(description = &quot;Order ID&quot;, example = &quot;5001&quot;)
+            @PathVariable(name = &quot;orderId&quot;) Long orderId,
+            java.security.Principal principal) {
+<span class="nc bnc" id="L106" title="All 2 branches missed.">        String userEmail = principal != null ? principal.getName() : &quot;unknown@example.com&quot;;</span>
+<span class="nc" id="L107">        return ResponseEntity.ok(ApiResponse.success(orderService.placeOrder(userId, orderId, userEmail), &quot;Order placed successfully&quot;));</span>
+    }
+
+    @PostMapping(&quot;/checkout/{orderId}/verify&quot;)
+    @Operation(summary = &quot;Verify Razorpay payment&quot;, description = &quot;Verify the Razorpay payment signature and place the order&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;OrderDTO&gt;&gt; verifyPayment(
+            @Parameter(description = &quot;Authenticated User ID&quot;, example = &quot;1&quot;)
+            @RequestHeader(name = HEADER_USER_ID) Long userId,
+            @Parameter(description = &quot;Order ID&quot;, example = &quot;5001&quot;)
+            @PathVariable(name = &quot;orderId&quot;) Long orderId,
+            @RequestBody PaymentVerificationRequest request,
+            java.security.Principal principal) {
+<span class="nc bnc" id="L119" title="All 2 branches missed.">        String userEmail = principal != null ? principal.getName() : &quot;unknown@example.com&quot;;</span>
+<span class="nc" id="L120">        return ResponseEntity.ok(ApiResponse.success(orderService.verifyPayment(userId, orderId, request, userEmail), &quot;Payment verified and order placed&quot;));</span>
+    }
+
+    @PostMapping(&quot;/{orderId}/cancel&quot;)
+    @Operation(summary = &quot;Cancel order&quot;, description = &quot;Cancel an order and return stock&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;OrderDTO&gt;&gt; cancelOrder(
+            @Parameter(description = &quot;Authenticated User ID&quot;, example = &quot;1&quot;)
+            @RequestHeader(name = HEADER_USER_ID) Long userId,
+            @Parameter(description = &quot;Order ID&quot;, example = &quot;5001&quot;)
+            @PathVariable(name = &quot;orderId&quot;) Long orderId,
+            java.security.Principal principal) {
+<span class="nc bnc" id="L131" title="All 2 branches missed.">        String userEmail = principal != null ? principal.getName() : &quot;unknown@example.com&quot;;</span>
+<span class="nc" id="L132">        return ResponseEntity.ok(ApiResponse.success(orderService.cancelOrder(userId, orderId, userEmail), &quot;Order cancelled successfully&quot;));</span>
+    }
+
+    // --- SEARCH &amp; ADMIN ---
+
+    @GetMapping(&quot;/search&quot;)
+    @Operation(summary = &quot;Search user orders&quot;, description = &quot;Search for orders belonging to the authenticated user&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;List&lt;OrderDTO&gt;&gt;&gt; searchOrders(
+            @Parameter(description = &quot;Authenticated User ID&quot;, example = &quot;1&quot;)
+            @RequestHeader(name = HEADER_USER_ID, required = false) Long userId,
+            @Parameter(description = &quot;Order status filter&quot;, example = &quot;PLACED&quot;)
+            @RequestParam(name = &quot;status&quot;, required = false) com.shopsphere.common.enums.OrderStatus status) {
+<span class="nc" id="L144">        return ResponseEntity.ok(ApiResponse.success(orderService.searchOrders(userId, status), &quot;Orders fetched&quot;));</span>
+    }
+
+    @GetMapping(&quot;/{orderId}&quot;)
+    @Operation(summary = &quot;Get order details&quot;, description = &quot;Retrieve complete details for a specific order&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;OrderDTO&gt;&gt; getOrderDetails(
+            @Parameter(description = &quot;Authenticated User ID&quot;, example = &quot;1&quot;)
+            @RequestHeader(name = HEADER_USER_ID) Long userId,
+            @Parameter(description = &quot;Order ID&quot;, example = &quot;5001&quot;)
+            @PathVariable(name = &quot;orderId&quot;) Long orderId) {
+<span class="nc" id="L154">        return ResponseEntity.ok(ApiResponse.success(orderService.getOrderDetails(userId, orderId), &quot;Order details fetched&quot;));</span>
+    }
+
+    @GetMapping(&quot;/{orderId}/payment-status&quot;)
+    @Operation(summary = &quot;Get payment status&quot;, description = &quot;Retrieve payment status for a specific order&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;PaymentDTO&gt;&gt; getPaymentStatus(
+            @Parameter(description = &quot;Authenticated User ID&quot;, example = &quot;1&quot;)
+            @RequestHeader(name = HEADER_USER_ID) Long userId,
+            @Parameter(description = &quot;Order ID&quot;, example = &quot;5001&quot;)
+            @PathVariable(name = &quot;orderId&quot;) Long orderId) {
+<span class="nc" id="L164">        return ResponseEntity.ok(ApiResponse.success(orderService.getPaymentStatus(userId, orderId), &quot;Payment status fetched&quot;));</span>
+    }
+
+    @GetMapping(&quot;/admin/orders&quot;)
+    @Operation(summary = &quot;Admin search all orders&quot;, description = &quot;Search all orders across the system (Admin only)&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;List&lt;OrderDTO&gt;&gt;&gt; getAdminOrders(
+            @Parameter(description = &quot;Filter by User ID&quot;, example = &quot;1&quot;)
+            @RequestParam(name = &quot;userId&quot;, required = false) Long userId,
+            @Parameter(description = &quot;Filter by Status&quot;, example = &quot;DELIVERED&quot;)
+            @RequestParam(name = &quot;status&quot;, required = false) com.shopsphere.common.enums.OrderStatus status) {
+<span class="nc" id="L174">        return ResponseEntity.ok(ApiResponse.success(orderService.searchOrders(userId, status), &quot;All orders fetched for admin&quot;));</span>
+    }
+
+    @PatchMapping(&quot;/admin/orders/{orderId}/status&quot;)
+    @Operation(summary = &quot;Update order status&quot;, description = &quot;Manually update the status of an order (Admin only)&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;OrderDTO&gt;&gt; updateOrderStatus(
+            @Parameter(description = &quot;Order ID&quot;, example = &quot;5001&quot;)
+            @PathVariable(name = &quot;orderId&quot;) Long orderId,
+            @Parameter(description = &quot;New Status&quot;, example = &quot;SHIPPED&quot;)
+            @RequestParam(name = &quot;status&quot;) com.shopsphere.common.enums.OrderStatus status) {
+<span class="nc" id="L184">        return ResponseEntity.ok(ApiResponse.success(orderService.updateOrderStatus(orderId, status), &quot;Order status updated&quot;));</span>
+    }
+
+    @GetMapping(&quot;/admin/carts/search&quot;)
+    @Operation(summary = &quot;Admin search cart&quot;, description = &quot;Search for a specific user's cart (Admin only)&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;CartDTO&gt;&gt; searchCart(
+            @Parameter(description = &quot;User ID&quot;, example = &quot;1&quot;)
+            @RequestParam(name = &quot;userId&quot;) Long userId) {
+<span class="nc" id="L192">        return ResponseEntity.ok(ApiResponse.success(orderService.getCart(userId), &quot;Cart fetched for user&quot;));</span>
+    }
+    @GetMapping(&quot;/admin/summary&quot;)
+    @Operation(summary = &quot;Get order summary metrics&quot;, description = &quot;Retrieve total orders and total revenue (Admin only)&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;java.util.Map&lt;String, Object&gt;&gt;&gt; getOrderSummary() {
+<span class="nc" id="L197">        return ResponseEntity.ok(ApiResponse.success(orderService.getOrderSummary(), &quot;Order summary fetched&quot;));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

@@ -1,0 +1,6 @@
+GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
+notification-service,com.shopsphere.notification.listener,OrderEventListener,99,0,8,0,26,0,8,0,4,0
+notification-service,com.shopsphere.notification.listener,AuthEventListener,80,0,0,0,22,0,5,0,5,0
+notification-service,com.shopsphere.notification.config,RabbitMQConfig,87,0,0,0,14,0,14,0,14,0
+notification-service,com.shopsphere.notification.service,EmailService,6,37,0,0,2,11,0,3,0,3
+notification-service,com.shopsphere.notification,NotificationApplication,8,0,0,0,3,0,2,0,2,0

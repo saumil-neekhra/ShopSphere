@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuthController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">auth-service</a> &gt; <a href="index.source.html" class="el_package">com.shopsphere.auth.controller</a> &gt; <span class="el_source">AuthController.java</span></div><h1>AuthController.java</h1><pre class="source lang-java linenums">package com.shopsphere.auth.controller;
+
+import com.shopsphere.auth.dto.*;
+import com.shopsphere.auth.service.AuthService;
+import com.shopsphere.common.dto.ApiResponse;
+import com.shopsphere.common.dto.UserDTO;
+import com.shopsphere.common.exception.UnauthorizedException;
+import com.shopsphere.common.util.JwtUtil;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController // automatically handling the conversion of Java objects into formats like JSON
+                // or XML.
+@RequestMapping(&quot;/auth&quot;)
+<span class="nc" id="L21">@RequiredArgsConstructor</span>
+@Tag(name = &quot;Authentication Controller&quot;, description = &quot;Endpoints for user registration, login, and profile management&quot;)
+public class AuthController {
+
+    private final AuthService authService;
+
+    @PostMapping(&quot;/signup/request&quot;)
+    @Operation(summary = &quot;Request User signup&quot;, description = &quot;Register a new user in the system and send OTP&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;Void&gt;&gt; signupRequest(@RequestBody SignupRequest request) {
+<span class="nc" id="L30">        authService.signupRequest(request);</span>
+<span class="nc" id="L31">        return new ResponseEntity&lt;&gt;(ApiResponse.success(null, &quot;OTP sent successfully to email&quot;), HttpStatus.CREATED);</span>
+    }
+
+    @PostMapping(&quot;/signup/verify&quot;)
+    @Operation(summary = &quot;Verify User signup&quot;, description = &quot;Verify OTP to activate user account&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;UserDTO&gt;&gt; signupVerify(@RequestBody OtpRequest request) {
+<span class="nc" id="L37">        UserDTO user = authService.signupVerify(request);</span>
+<span class="nc" id="L38">        return new ResponseEntity&lt;&gt;(ApiResponse.success(user, &quot;User registered and verified successfully&quot;),</span>
+                HttpStatus.CREATED);
+    }
+
+    @PostMapping(&quot;/login&quot;)
+    @Operation(summary = &quot;User login&quot;, description = &quot;Authenticate user and return JWT tokens&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;AuthResponse&gt;&gt; login(@RequestBody LoginRequest request) {
+<span class="nc" id="L45">        AuthResponse response = authService.login(request);</span>
+<span class="nc" id="L46">        return ResponseEntity.ok(ApiResponse.success(response, &quot;Login successful&quot;));</span>
+    }
+
+    @PostMapping(&quot;/refresh&quot;)
+    @Operation(summary = &quot;Refresh token&quot;, description = &quot;Obtain a new access token using a refresh token&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;AuthResponse&gt;&gt; refreshToken(@RequestBody RefreshTokenRequest request) {
+<span class="nc" id="L52">        AuthResponse response = authService.refreshToken(request);</span>
+<span class="nc" id="L53">        return ResponseEntity.ok(ApiResponse.success(response, &quot;Token refreshed successfully&quot;));</span>
+    }
+
+    @GetMapping(&quot;/me&quot;)
+    @Operation(summary = &quot;Get user profile&quot;, description = &quot;Retrieve the profile of the currently authenticated user&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;UserDTO&gt;&gt; getProfile(java.security.Principal principal) {
+<span class="nc bnc" id="L59" title="All 2 branches missed.">        if (principal == null) {</span>
+<span class="nc" id="L60">            throw new UnauthorizedException(&quot;User not authenticated&quot;);</span>
+        }
+
+<span class="nc" id="L63">        UserDTO user = authService.getProfile(principal.getName());</span>
+<span class="nc" id="L64">        return ResponseEntity.ok(ApiResponse.success(user, &quot;Profile fetched&quot;));</span>
+    }
+
+    @PutMapping(&quot;/me&quot;)
+    @Operation(summary = &quot;Update current user profile&quot;, description = &quot;Updates name, phone, and gender&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;UserDTO&gt;&gt; updateProfile(
+            java.security.Principal principal,
+            @RequestBody com.shopsphere.auth.dto.UserProfileUpdateDTO updateRequest) {
+
+<span class="nc bnc" id="L73" title="All 2 branches missed.">        if (principal == null) {</span>
+<span class="nc" id="L74">            throw new UnauthorizedException(&quot;User not authenticated&quot;);</span>
+        }
+
+<span class="nc" id="L77">        UserDTO updatedUser = authService.updateProfile(principal.getName(), updateRequest);</span>
+<span class="nc" id="L78">        return ResponseEntity.ok(ApiResponse.success(updatedUser, &quot;Profile updated successfully&quot;));</span>
+    }
+
+    @PostMapping(&quot;/logout&quot;)
+    @Operation(summary = &quot;User logout&quot;, description = &quot;Invalidate the user session&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;Void&gt;&gt; logout(java.security.Principal principal) {
+<span class="nc bnc" id="L84" title="All 2 branches missed.">        if (principal != null) {</span>
+<span class="nc" id="L85">            authService.logout(principal.getName());</span>
+        }
+<span class="nc" id="L87">        return ResponseEntity.ok(ApiResponse.success(null, &quot;Logged out successfully&quot;));</span>
+    }
+
+    @PostMapping(&quot;/changepassword&quot;)
+    @Operation(summary = &quot;Change password&quot;, description = &quot;Update the password for the currently logged-in user&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;Void&gt;&gt; changePassword(
+            java.security.Principal principal,
+            @RequestBody ChangePasswordRequest pwdRequest) {
+
+<span class="nc bnc" id="L96" title="All 2 branches missed.">        if (principal == null) {</span>
+<span class="nc" id="L97">            throw new UnauthorizedException(&quot;User not authenticated&quot;);</span>
+        }
+
+<span class="nc" id="L100">        authService.changePassword(principal.getName(), pwdRequest);</span>
+<span class="nc" id="L101">        return ResponseEntity.ok(ApiResponse.success(null, &quot;Password changed successfully. You have been logged out.&quot;));</span>
+    }
+
+    @PostMapping(&quot;/forgotpassword/request&quot;)
+    @Operation(summary = &quot;Request Forgot Password OTP&quot;, description = &quot;Send OTP to email for password reset&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;Void&gt;&gt; forgotPasswordRequest(@RequestBody ForgotPasswordRequest request) {
+<span class="nc" id="L107">        authService.forgotPasswordRequest(request);</span>
+<span class="nc" id="L108">        return ResponseEntity.ok(ApiResponse.success(null, &quot;OTP sent to email for password reset&quot;));</span>
+    }
+
+    @PostMapping(&quot;/forgotpassword/verify&quot;)
+    @Operation(summary = &quot;Verify Forgot Password OTP&quot;, description = &quot;Verify OTP and set a new password&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;Void&gt;&gt; forgotPasswordVerify(
+            @RequestParam(&quot;otp&quot;) String otp,
+            @RequestBody ResetPasswordRequest pwdRequest) {
+
+<span class="nc" id="L117">        authService.forgotPasswordVerify(otp, pwdRequest);</span>
+<span class="nc" id="L118">        return ResponseEntity.ok(</span>
+<span class="nc" id="L119">                ApiResponse.success(null, &quot;Password reset successfully. You have been logged out of all sessions.&quot;));</span>
+    }
+
+    @PostMapping(&quot;/admin/init&quot;)
+    @Operation(summary = &quot;Initialize first admin&quot;, description = &quot;Create the first admin user if none exists&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;Void&gt;&gt; initAdmin(@RequestBody SignupRequest request) {
+<span class="nc" id="L125">        authService.initAdmin(request);</span>
+<span class="nc" id="L126">        return new ResponseEntity&lt;&gt;(ApiResponse.success(null, &quot;Admin initialized successfully&quot;), HttpStatus.CREATED);</span>
+    }
+
+    @PostMapping(&quot;/admin/create&quot;)
+    @Operation(summary = &quot;Create admin&quot;, description = &quot;Create a new admin user (restricted to existing admins)&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;Void&gt;&gt; createAdmin(@RequestBody SignupRequest request,
+            HttpServletRequest httpRequest) {
+<span class="nc" id="L133">        authService.createAdmin(request);</span>
+<span class="nc" id="L134">        return new ResponseEntity&lt;&gt;(ApiResponse.success(null, &quot;Admin created successfully&quot;), HttpStatus.CREATED);</span>
+    }
+
+    @GetMapping(&quot;/admin/users/search&quot;)
+    @Operation(summary = &quot;Search user by email&quot;, description = &quot;Search user by email (Admin only)&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;UserDTO&gt;&gt; searchUser(@RequestParam(name = &quot;email&quot;) String email) {
+<span class="nc" id="L140">        UserDTO user = authService.searchAdminUser(email);</span>
+<span class="nc" id="L141">        return ResponseEntity.ok(ApiResponse.success(user, &quot;User fetched successfully&quot;));</span>
+    }
+
+    @GetMapping(&quot;/admin/users/customer-count&quot;)
+    @Operation(summary = &quot;Count total customers&quot;, description = &quot;Get the total count of users with CUSTOMER role (Admin only)&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;Long&gt;&gt; getCustomerCount() {
+<span class="nc" id="L147">        return ResponseEntity</span>
+<span class="nc" id="L148">                .ok(ApiResponse.success(authService.countCustomers(), &quot;Customer count fetched successfully&quot;));</span>
+    }
+    @GetMapping(&quot;/users/{id}&quot;)
+    @Operation(summary = &quot;Get user by ID&quot;, description = &quot;Retrieve user details by ID (Internal/Admin only)&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;UserDTO&gt;&gt; getUserById(@PathVariable(name = &quot;id&quot;) Long id) {
+<span class="nc" id="L153">        UserDTO user = authService.getUserById(id);</span>
+<span class="nc" id="L154">        return ResponseEntity.ok(ApiResponse.success(user, &quot;User fetched successfully&quot;));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

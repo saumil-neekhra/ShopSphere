@@ -1,0 +1,351 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProductService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">catalog-service</a> &gt; <a href="index.source.html" class="el_package">com.shopsphere.catalog.service</a> &gt; <span class="el_source">ProductService.java</span></div><h1>ProductService.java</h1><pre class="source lang-java linenums">package com.shopsphere.catalog.service;
+
+import com.shopsphere.catalog.entity.Category;
+import com.shopsphere.catalog.entity.Product;
+import com.shopsphere.catalog.repository.CategoryRepository;
+import com.shopsphere.catalog.repository.ProductRepository;
+import com.shopsphere.common.dto.CategoryDTO;
+import com.shopsphere.common.dto.ProductDTO;
+import com.shopsphere.catalog.entity.Review;
+import com.shopsphere.catalog.entity.Wishlist;
+import com.shopsphere.catalog.repository.ReviewRepository;
+import com.shopsphere.catalog.repository.WishlistRepository;
+import com.shopsphere.common.dto.CreateProductRequest;
+import com.shopsphere.common.dto.CreateCategoryRequest;
+import com.shopsphere.common.dto.ReviewDTO;
+import com.shopsphere.common.dto.ReviewRequest;
+import com.shopsphere.common.dto.WishlistDTO;
+import com.shopsphere.common.dto.WishlistRequest;
+import com.shopsphere.common.exception.ResourceNotFoundException;
+import com.shopsphere.common.exception.BadRequestException;
+import com.shopsphere.common.message.StockLowAlertMessage;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import static com.shopsphere.common.constants.AppConstants.LOW_STOCK_THRESHOLD;
+import com.shopsphere.common.constants.RabbitMQConstants;
+
+@Service
+<span class="fc" id="L42">@RequiredArgsConstructor</span>
+<span class="fc" id="L43">@Slf4j</span>
+public class ProductService {
+
+    private final ProductRepository productRepository;
+    private final CategoryRepository categoryRepository;
+    private final ReviewRepository reviewRepository;
+    private final WishlistRepository wishlistRepository;
+    private final RabbitTemplate rabbitTemplate;
+
+    public Page&lt;ProductDTO&gt; getAllProducts(Pageable pageable) {
+<span class="nc" id="L53">        return productRepository.findByIsActiveTrue(pageable).map(this::mapToDTO);</span>
+    }
+
+    @Cacheable(value = &quot;product&quot;, key = &quot;#id&quot;)
+    public ProductDTO getProductById(Long id) {
+<span class="fc" id="L58">        return productRepository.findById(id)</span>
+<span class="fc" id="L59">                .map(this::mapToDTO)</span>
+<span class="fc" id="L60">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Product not found&quot;));</span>
+    }
+
+    public List&lt;ProductDTO&gt; getFeaturedProducts() {
+<span class="nc" id="L64">        return productRepository.findByIsFeaturedTrueAndIsActiveTrue().stream()</span>
+<span class="nc" id="L65">                .map(this::mapToDTO)</span>
+<span class="nc" id="L66">                .collect(Collectors.toList());</span>
+    }
+
+    public List&lt;CategoryDTO&gt; getAllCategories() {
+<span class="nc" id="L70">        return categoryRepository.findByIsActiveTrue().stream()</span>
+<span class="nc" id="L71">                .map(this::mapCategoryToDTO)</span>
+<span class="nc" id="L72">                .collect(Collectors.toList());</span>
+    }
+
+    public List&lt;ProductDTO&gt; getProductsByCategory(Long categoryId) {
+<span class="nc" id="L76">        return productRepository.findByCategoryIdAndIsActiveTrue(categoryId).stream()</span>
+<span class="nc" id="L77">                .map(this::mapToDTO)</span>
+<span class="nc" id="L78">                .collect(Collectors.toList());</span>
+    }
+
+    public Page&lt;ProductDTO&gt; searchProducts(String query, Pageable pageable) {
+<span class="nc bnc" id="L82" title="All 2 branches missed.">        String trimmedQuery = query == null ? &quot;&quot; : query.trim();</span>
+<span class="nc" id="L83">        return productRepository.findByNameContainingIgnoreCaseAndIsActiveTrue(trimmedQuery, pageable).map(this::mapToDTO);</span>
+    }
+
+    public List&lt;CategoryDTO&gt; searchCategories(String query) {
+<span class="nc bnc" id="L87" title="All 2 branches missed.">        String trimmedQuery = query == null ? &quot;&quot; : query.trim();</span>
+<span class="nc" id="L88">        return categoryRepository.findByNameContainingIgnoreCaseAndIsActiveTrue(trimmedQuery).stream()</span>
+<span class="nc" id="L89">                .map(this::mapCategoryToDTO)</span>
+<span class="nc" id="L90">                .collect(Collectors.toList());</span>
+    }
+
+    @Transactional
+    @CacheEvict(value = { &quot;products&quot;, &quot;product&quot; }, allEntries = true)
+    public ProductDTO createProduct(CreateProductRequest dto) {
+<span class="nc" id="L96">        Category category = categoryRepository.findById(dto.getCategoryId())</span>
+<span class="nc" id="L97">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Category not found&quot;));</span>
+
+<span class="nc" id="L99">        Product product = Product.builder()</span>
+<span class="nc" id="L100">                .name(dto.getName())</span>
+<span class="nc" id="L101">                .description(dto.getDescription())</span>
+<span class="nc bnc" id="L102" title="All 2 branches missed.">                .price(dto.getPrice() != null ? BigDecimal.valueOf(dto.getPrice()) : null)</span>
+<span class="nc bnc" id="L103" title="All 2 branches missed.">                .originalPrice(dto.getOriginalPrice() != null ? BigDecimal.valueOf(dto.getOriginalPrice()) : null)</span>
+<span class="nc" id="L104">                .stockQuantity(dto.getStockQuantity())</span>
+<span class="nc" id="L105">                .imageUrl(dto.getImageUrl())</span>
+<span class="nc" id="L106">                .categoryId(category.getId())</span>
+<span class="nc" id="L107">                .isFeatured(dto.isFeatured())</span>
+<span class="nc" id="L108">                .isActive(dto.isActive())</span>
+<span class="nc" id="L109">                .build();</span>
+
+<span class="nc" id="L111">        product = productRepository.save(product);</span>
+
+<span class="nc bnc" id="L113" title="All 2 branches missed.">        if (product.getStockQuantity() &lt; LOW_STOCK_THRESHOLD) {</span>
+<span class="nc" id="L114">            triggerLowStockAlert(product);</span>
+        }
+
+<span class="nc" id="L117">        return mapToDTO(product);</span>
+    }
+
+    @Transactional
+    @CacheEvict(value = { &quot;products&quot;, &quot;product&quot; }, allEntries = true)
+    public ProductDTO updateProduct(Long id, CreateProductRequest dto) {
+<span class="nc" id="L123">        Product product = productRepository.findById(id)</span>
+<span class="nc" id="L124">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Product not found&quot;));</span>
+
+<span class="nc" id="L126">        product.setName(dto.getName());</span>
+<span class="nc" id="L127">        product.setDescription(dto.getDescription());</span>
+<span class="nc bnc" id="L128" title="All 2 branches missed.">        product.setPrice(dto.getPrice() != null ? BigDecimal.valueOf(dto.getPrice()) : null);</span>
+<span class="nc bnc" id="L129" title="All 2 branches missed.">        product.setOriginalPrice(dto.getOriginalPrice() != null ? BigDecimal.valueOf(dto.getOriginalPrice()) : null);</span>
+<span class="nc" id="L130">        product.setStockQuantity(dto.getStockQuantity());</span>
+<span class="nc" id="L131">        product.setImageUrl(dto.getImageUrl());</span>
+<span class="nc" id="L132">        product.setActive(dto.isActive());</span>
+        
+<span class="nc bnc" id="L134" title="All 4 branches missed.">        if (dto.getCategoryId() != null &amp;&amp; !dto.getCategoryId().equals(product.getCategoryId())) {</span>
+<span class="nc" id="L135">            Category category = categoryRepository.findById(dto.getCategoryId())</span>
+<span class="nc" id="L136">                    .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Category not found&quot;));</span>
+<span class="nc" id="L137">            product.setCategoryId(category.getId());</span>
+        }
+<span class="nc" id="L139">        product.setFeatured(dto.isFeatured());</span>
+
+<span class="nc" id="L141">        product = productRepository.save(product);</span>
+<span class="nc bnc" id="L142" title="All 2 branches missed.">        if (product.getStockQuantity() &lt; LOW_STOCK_THRESHOLD) {</span>
+<span class="nc" id="L143">            triggerLowStockAlert(product);</span>
+        }
+
+<span class="nc" id="L146">        return mapToDTO(product);</span>
+    }
+
+    @Transactional
+    @CacheEvict(value = { &quot;products&quot;, &quot;product&quot; }, allEntries = true)
+    public void deleteProduct(Long id) {
+<span class="nc" id="L152">        Product product = productRepository.findById(id)</span>
+<span class="nc" id="L153">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Product not found&quot;));</span>
+<span class="nc" id="L154">        product.setActive(false); // Soft delete</span>
+<span class="nc" id="L155">        productRepository.save(product);</span>
+<span class="nc" id="L156">    }</span>
+
+    @Transactional
+    public CategoryDTO createCategory(CreateCategoryRequest dto) {
+<span class="nc" id="L160">        Category category = Category.builder()</span>
+<span class="nc" id="L161">                .name(dto.getName())</span>
+<span class="nc" id="L162">                .description(dto.getDescription())</span>
+<span class="nc" id="L163">                .imageUrl(dto.getImageUrl())</span>
+<span class="nc" id="L164">                .isActive(dto.isActive())</span>
+<span class="nc" id="L165">                .build();</span>
+<span class="nc" id="L166">        return mapCategoryToDTO(categoryRepository.save(category));</span>
+    }
+
+    @Transactional
+    public CategoryDTO updateCategory(Long id, CreateCategoryRequest dto) {
+<span class="nc" id="L171">        Category category = categoryRepository.findById(id)</span>
+<span class="nc" id="L172">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Category not found&quot;));</span>
+<span class="nc" id="L173">        category.setName(dto.getName());</span>
+<span class="nc" id="L174">        category.setDescription(dto.getDescription());</span>
+<span class="nc" id="L175">        category.setImageUrl(dto.getImageUrl());</span>
+<span class="nc" id="L176">        category.setActive(dto.isActive());</span>
+<span class="nc" id="L177">        return mapCategoryToDTO(categoryRepository.save(category));</span>
+    }
+
+    @Transactional
+    public void deleteCategory(Long id) {
+<span class="nc" id="L182">        Category category = categoryRepository.findById(id)</span>
+<span class="nc" id="L183">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Category not found&quot;));</span>
+<span class="nc" id="L184">        category.setActive(false); // Soft delete</span>
+<span class="nc" id="L185">        categoryRepository.save(category);</span>
+<span class="nc" id="L186">    }</span>
+
+    @Transactional
+    @CacheEvict(value = { &quot;products&quot;, &quot;product&quot; }, allEntries = true)
+    public void updateStock(Long id, int quantity) {
+<span class="fc" id="L191">        Product product = productRepository.findById(id)</span>
+<span class="pc" id="L192">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Product not found&quot;));</span>
+        
+<span class="fc" id="L194">        int oldStock = product.getStockQuantity();</span>
+<span class="fc" id="L195">        int newStock = oldStock + quantity;</span>
+        
+<span class="fc" id="L197">        product.setStockQuantity(newStock);</span>
+<span class="fc" id="L198">        productRepository.save(product);</span>
+
+<span class="pc bpc" id="L200" title="1 of 4 branches missed.">        if (oldStock &gt;= LOW_STOCK_THRESHOLD &amp;&amp; newStock &lt; LOW_STOCK_THRESHOLD) {</span>
+<span class="fc" id="L201">            triggerLowStockAlert(product);</span>
+        }
+<span class="pc bpc" id="L203" title="3 of 4 branches missed.">        if (oldStock &lt; LOW_STOCK_THRESHOLD &amp;&amp; newStock &gt;= LOW_STOCK_THRESHOLD) {</span>
+<span class="nc" id="L204">            triggerStockRestocked(product);</span>
+        }
+<span class="fc" id="L206">    }</span>
+
+    private void triggerLowStockAlert(Product product) {
+<span class="fc" id="L209">        StockLowAlertMessage alert = StockLowAlertMessage.builder()</span>
+<span class="fc" id="L210">                .messageId(UUID.randomUUID().toString())</span>
+<span class="fc" id="L211">                .productId(product.getId())</span>
+<span class="fc" id="L212">                .productName(product.getName())</span>
+<span class="fc" id="L213">                .currentStock(product.getStockQuantity())</span>
+<span class="fc" id="L214">                .threshold(LOW_STOCK_THRESHOLD)</span>
+<span class="fc" id="L215">                .detectedAt(LocalDateTime.now())</span>
+<span class="fc" id="L216">                .build();</span>
+<span class="fc" id="L217">        rabbitTemplate.convertAndSend(RabbitMQConstants.CATALOG_EXCHANGE, RabbitMQConstants.ROUTING_STOCK_LOW, alert);</span>
+<span class="fc" id="L218">    }</span>
+
+    private void triggerStockRestocked(Product product) {
+<span class="nc" id="L221">        com.shopsphere.common.message.StockRestockedMessage msg = com.shopsphere.common.message.StockRestockedMessage.builder()</span>
+<span class="nc" id="L222">                .messageId(UUID.randomUUID().toString())</span>
+<span class="nc" id="L223">                .productId(product.getId())</span>
+<span class="nc" id="L224">                .currentStock(product.getStockQuantity())</span>
+<span class="nc" id="L225">                .restockedAt(LocalDateTime.now())</span>
+<span class="nc" id="L226">                .build();</span>
+<span class="nc" id="L227">        rabbitTemplate.convertAndSend(RabbitMQConstants.CATALOG_EXCHANGE, RabbitMQConstants.ROUTING_STOCK_RESTOCKED, msg);</span>
+<span class="nc" id="L228">    }</span>
+
+    @CacheEvict(value = { &quot;products&quot;, &quot;product&quot; }, allEntries = true)
+    public void increaseStock(Long id, int quantity) {
+<span class="nc" id="L232">        updateStock(id, quantity);</span>
+<span class="nc" id="L233">    }</span>
+
+    // --- Reviews ---
+
+    @Transactional
+    public ReviewDTO addReview(Long userId, Long productId, ReviewRequest request) {
+<span class="nc" id="L239">        Product product = productRepository.findById(productId)</span>
+<span class="nc" id="L240">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Product not found&quot;));</span>
+
+<span class="nc bnc" id="L242" title="All 4 branches missed.">        if (request.getRating() &lt; 1 || request.getRating() &gt; 5) {</span>
+<span class="nc" id="L243">            throw new BadRequestException(&quot;Rating must be between 1 and 5&quot;);</span>
+        }
+
+<span class="nc" id="L246">        Review review = Review.builder()</span>
+<span class="nc" id="L247">                .productId(productId)</span>
+<span class="nc" id="L248">                .userId(userId)</span>
+<span class="nc" id="L249">                .userName(request.getUserName())</span>
+<span class="nc" id="L250">                .rating(request.getRating())</span>
+<span class="nc" id="L251">                .comment(request.getComment())</span>
+<span class="nc" id="L252">                .build();</span>
+
+<span class="nc" id="L254">        return mapReviewToDTO(reviewRepository.save(review));</span>
+    }
+
+    public List&lt;ReviewDTO&gt; getReviews(Long productId) {
+<span class="nc" id="L258">        return reviewRepository.findByProductIdOrderByCreatedAtDesc(productId).stream()</span>
+<span class="nc" id="L259">                .map(this::mapReviewToDTO)</span>
+<span class="nc" id="L260">                .collect(Collectors.toList());</span>
+    }
+
+    private ReviewDTO mapReviewToDTO(Review review) {
+<span class="nc" id="L264">        return ReviewDTO.builder()</span>
+<span class="nc" id="L265">                .id(review.getId())</span>
+<span class="nc" id="L266">                .productId(review.getProductId())</span>
+<span class="nc" id="L267">                .userId(review.getUserId())</span>
+<span class="nc" id="L268">                .userName(review.getUserName())</span>
+<span class="nc" id="L269">                .rating(review.getRating())</span>
+<span class="nc" id="L270">                .comment(review.getComment())</span>
+<span class="nc" id="L271">                .createdAt(review.getCreatedAt())</span>
+<span class="nc" id="L272">                .build();</span>
+    }
+
+    // --- Wishlist ---
+
+    public List&lt;WishlistDTO&gt; getWishlist(Long userId) {
+<span class="nc" id="L278">        return wishlistRepository.findByUserId(userId).stream()</span>
+<span class="nc" id="L279">                .map(this::mapWishlistToDTO)</span>
+<span class="nc" id="L280">                .collect(Collectors.toList());</span>
+    }
+
+    @Transactional
+    public WishlistDTO addToWishlist(Long userId, WishlistRequest request) {
+<span class="nc" id="L285">        Product product = productRepository.findById(request.getProductId())</span>
+<span class="nc" id="L286">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Product not found&quot;));</span>
+
+<span class="nc" id="L288">        Wishlist wishlist = wishlistRepository.findByUserIdAndProductId(userId, product.getId())</span>
+<span class="nc" id="L289">                .orElseGet(() -&gt; Wishlist.builder()</span>
+<span class="nc" id="L290">                        .userId(userId)</span>
+<span class="nc" id="L291">                        .productId(product.getId())</span>
+<span class="nc" id="L292">                        .build());</span>
+
+<span class="nc" id="L294">        return mapWishlistToDTO(wishlistRepository.save(wishlist));</span>
+    }
+
+    @Transactional
+    public void removeFromWishlist(Long userId, Long id) {
+<span class="nc" id="L299">        Wishlist wishlist = wishlistRepository.findById(id)</span>
+<span class="nc" id="L300">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Wishlist item not found&quot;));</span>
+
+<span class="nc bnc" id="L302" title="All 2 branches missed.">        if (!wishlist.getUserId().equals(userId)) {</span>
+<span class="nc" id="L303">            throw new BadRequestException(&quot;Unauthorized&quot;);</span>
+        }
+
+<span class="nc" id="L306">        wishlistRepository.delete(wishlist);</span>
+<span class="nc" id="L307">    }</span>
+
+    private WishlistDTO mapWishlistToDTO(Wishlist wishlist) {
+<span class="nc" id="L310">        Product product = productRepository.findById(wishlist.getProductId()).orElse(null);</span>
+<span class="nc bnc" id="L311" title="All 2 branches missed.">        ProductDTO productDTO = product != null ? mapToDTO(product) : null;</span>
+        
+<span class="nc" id="L313">        return WishlistDTO.builder()</span>
+<span class="nc" id="L314">                .id(wishlist.getId())</span>
+<span class="nc" id="L315">                .userId(wishlist.getUserId())</span>
+<span class="nc" id="L316">                .productId(wishlist.getProductId())</span>
+<span class="nc" id="L317">                .product(productDTO)</span>
+<span class="nc" id="L318">                .addedAt(wishlist.getAddedAt())</span>
+<span class="nc" id="L319">                .build();</span>
+    }
+
+    private ProductDTO mapToDTO(Product product) {
+<span class="fc" id="L323">        return ProductDTO.builder()</span>
+<span class="fc" id="L324">                .id(product.getId())</span>
+<span class="fc" id="L325">                .name(product.getName())</span>
+<span class="fc" id="L326">                .description(product.getDescription())</span>
+<span class="fc" id="L327">                .price(product.getPrice())</span>
+<span class="fc" id="L328">                .originalPrice(product.getOriginalPrice())</span>
+<span class="fc" id="L329">                .stockQuantity(product.getStockQuantity())</span>
+<span class="fc" id="L330">                .imageUrl(product.getImageUrl())</span>
+<span class="fc" id="L331">                .categoryId(product.getCategoryId())</span>
+<span class="pc bpc" id="L332" title="1 of 2 branches missed.">                .categoryName(product.getCategory() != null ? product.getCategory().getName() : null)</span>
+<span class="fc" id="L333">                .isFeatured(product.isFeatured())</span>
+<span class="fc" id="L334">                .isActive(product.isActive())</span>
+<span class="fc" id="L335">                .createdAt(product.getCreatedAt())</span>
+<span class="fc" id="L336">                .updatedAt(product.getUpdatedAt())</span>
+<span class="fc" id="L337">                .build();</span>
+    }
+
+    private CategoryDTO mapCategoryToDTO(Category category) {
+<span class="nc" id="L341">        return CategoryDTO.builder()</span>
+<span class="nc" id="L342">                .id(category.getId())</span>
+<span class="nc" id="L343">                .name(category.getName())</span>
+<span class="nc" id="L344">                .description(category.getDescription())</span>
+<span class="nc" id="L345">                .imageUrl(category.getImageUrl())</span>
+<span class="nc" id="L346">                .isActive(category.isActive())</span>
+<span class="nc" id="L347">                .createdAt(category.getCreatedAt())</span>
+<span class="nc" id="L348">                .build();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

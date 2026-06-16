@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrderEventListener.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">notification-service</a> &gt; <a href="index.source.html" class="el_package">com.shopsphere.notification.listener</a> &gt; <span class="el_source">OrderEventListener.java</span></div><h1>OrderEventListener.java</h1><pre class="source lang-java linenums">package com.shopsphere.notification.listener;
+
+import com.shopsphere.common.constants.RabbitMQConstants;
+import com.shopsphere.notification.service.EmailService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.stereotype.Service;
+
+import com.shopsphere.common.message.OrderCancelledMessage;
+import com.shopsphere.common.message.OrderPlacedMessage;
+@Service
+<span class="nc" id="L13">@RequiredArgsConstructor</span>
+<span class="nc" id="L14">@Slf4j</span>
+public class OrderEventListener {
+
+    private final EmailService emailService;
+
+    @RabbitListener(queues = RabbitMQConstants.QUEUE_NOTIFICATION_ORDER_PLACED)
+    public void handleOrderPlaced(OrderPlacedMessage payload) {
+<span class="nc" id="L21">        log.info(&quot;Received Order Placed event: {}&quot;, payload);</span>
+<span class="nc" id="L22">        String email = payload.getUserEmail();</span>
+        
+<span class="nc bnc" id="L24" title="All 2 branches missed.">        if (email == null) {</span>
+<span class="nc" id="L25">            log.error(&quot;Could not find email in order payload: {}&quot;, payload);</span>
+<span class="nc" id="L26">            return;</span>
+        }
+
+<span class="nc" id="L29">        String orderId = String.valueOf(payload.getOrderId());</span>
+<span class="nc bnc" id="L30" title="All 2 branches missed.">        String totalAmount = payload.getTotalAmount() != null ? payload.getTotalAmount().toString() : &quot;0.0&quot;;</span>
+        
+<span class="nc" id="L32">        log.info(&quot;Sending Order Confirmation Email to: {}&quot;, email);</span>
+<span class="nc" id="L33">        String subject = &quot;ShopSphere Order Confirmation - #&quot; + orderId;</span>
+<span class="nc" id="L34">        String body = &quot;Thank you for your order!\n\n&quot; +</span>
+                      &quot;Your order #&quot; + orderId + &quot; has been successfully placed.\n&quot; +
+                      &quot;Total Amount: $&quot; + totalAmount + &quot;\n\n&quot; +
+                      &quot;We will notify you when your order ships.&quot;;
+                      
+<span class="nc" id="L39">        emailService.sendEmail(email, subject, body);</span>
+<span class="nc" id="L40">    }</span>
+
+    @RabbitListener(queues = RabbitMQConstants.QUEUE_NOTIFICATION_ORDER_CANCELLED)
+    public void handleOrderCancelled(OrderCancelledMessage payload) {
+<span class="nc" id="L44">        log.info(&quot;Received Order Cancelled event: {}&quot;, payload);</span>
+        // The order-service maps the user's email into the 'cancelledBy' field
+<span class="nc" id="L46">        String email = payload.getCancelledBy();</span>
+        
+<span class="nc bnc" id="L48" title="All 2 branches missed.">        if (email == null) {</span>
+<span class="nc" id="L49">            log.error(&quot;Could not find email in order cancellation payload: {}&quot;, payload);</span>
+<span class="nc" id="L50">            return;</span>
+        }
+
+<span class="nc" id="L53">        String orderId = String.valueOf(payload.getOrderId());</span>
+<span class="nc bnc" id="L54" title="All 2 branches missed.">        String reason = payload.getReason() != null ? payload.getReason() : &quot;No reason provided&quot;;</span>
+        
+<span class="nc" id="L56">        log.info(&quot;Sending Order Cancellation Email to: {}&quot;, email);</span>
+<span class="nc" id="L57">        String subject = &quot;ShopSphere Order Cancellation - #&quot; + orderId;</span>
+<span class="nc" id="L58">        String body = &quot;Your order has been cancelled.\n\n&quot; +</span>
+                      &quot;Order #&quot; + orderId + &quot; was successfully cancelled.\n&quot; +
+                      &quot;Reason: &quot; + reason + &quot;\n\n&quot; +
+                      &quot;If you have already paid, a refund will be processed shortly.&quot;;
+                      
+<span class="nc" id="L63">        emailService.sendEmail(email, subject, body);</span>
+<span class="nc" id="L64">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

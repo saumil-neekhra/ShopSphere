@@ -1,0 +1,5 @@
+com\shopsphere\apigateway\filter\AuthenticationFilter$Config.class
+com\shopsphere\apigateway\filter\AuthenticationFilter.class
+com\shopsphere\apigateway\config\CorsConfig.class
+com\shopsphere\apigateway\config\RateLimiterConfig.class
+com\shopsphere\apigateway\ApiGatewayApplication.class

@@ -1,0 +1,5 @@
+com\shopsphere\notification\listener\OrderEventListener.class
+com\shopsphere\notification\NotificationApplication.class
+com\shopsphere\notification\service\EmailService.class
+com\shopsphere\notification\listener\AuthEventListener.class
+com\shopsphere\notification\config\RabbitMQConfig.class

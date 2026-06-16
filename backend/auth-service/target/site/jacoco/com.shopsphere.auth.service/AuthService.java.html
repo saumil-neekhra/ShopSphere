@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuthService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">auth-service</a> &gt; <a href="index.source.html" class="el_package">com.shopsphere.auth.service</a> &gt; <span class="el_source">AuthService.java</span></div><h1>AuthService.java</h1><pre class="source lang-java linenums">package com.shopsphere.auth.service;
+
+import com.shopsphere.auth.dto.*;
+import com.shopsphere.auth.model.RefreshToken;
+import com.shopsphere.auth.model.User;
+import com.shopsphere.auth.repository.RefreshTokenRepository;
+import com.shopsphere.auth.repository.UserRepository;
+import com.shopsphere.common.dto.UserDTO;
+import com.shopsphere.common.enums.Role;
+import com.shopsphere.common.exception.ConflictException;
+import com.shopsphere.common.exception.ResourceNotFoundException;
+import com.shopsphere.common.exception.UnauthorizedException;
+import com.shopsphere.common.message.UserRegisteredMessage;
+import com.shopsphere.common.util.JwtUtil;
+import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Service
+<span class="fc" id="L27">@RequiredArgsConstructor</span>
+<span class="fc" id="L28">@Slf4j</span>
+public class AuthService {
+
+    private final UserRepository userRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtUtil jwtUtil;
+    private final RabbitMQPublisher rabbitPublisher;
+
+<span class="fc" id="L37">    private final Map&lt;String, String&gt; otpStorage = new ConcurrentHashMap&lt;&gt;();</span>
+
+    @Transactional
+    public void signupRequest(SignupRequest request) {
+<span class="fc bfc" id="L41" title="All 2 branches covered.">        if (userRepository.findByEmail(request.getEmail()).isPresent()) {</span>
+<span class="fc" id="L42">            throw new ConflictException(&quot;Email already registered&quot;);</span>
+        }
+
+<span class="fc" id="L45">        User user = User.builder()</span>
+<span class="fc" id="L46">                .name(request.getName())</span>
+<span class="fc" id="L47">                .email(request.getEmail())</span>
+<span class="fc" id="L48">                .password(passwordEncoder.encode(request.getPassword()))</span>
+<span class="fc" id="L49">                .role(Role.CUSTOMER)</span>
+<span class="fc" id="L50">                .isActive(false)</span>
+<span class="fc" id="L51">                .build();</span>
+<span class="fc" id="L52">        userRepository.save(user);</span>
+
+<span class="fc" id="L54">        String otp = String.format(&quot;%06d&quot;, new java.util.Random().nextInt(999999));</span>
+<span class="fc" id="L55">        otpStorage.put(request.getEmail() + &quot;_SIGNUP&quot;, otp);</span>
+
+<span class="fc" id="L57">        rabbitPublisher.publishSignupOtp(request.getEmail(), otp);</span>
+<span class="fc" id="L58">        System.out.println(&quot;SIGNUP OTP for &quot; + request.getEmail() + &quot;: &quot; + otp); // Kept for debugging</span>
+<span class="fc" id="L59">    }</span>
+
+    @Transactional
+    public UserDTO signupVerify(OtpRequest request) {
+<span class="nc" id="L63">        String savedOtp = otpStorage.get(request.getEmail() + &quot;_SIGNUP&quot;);</span>
+<span class="nc bnc" id="L64" title="All 4 branches missed.">        if (savedOtp == null || !savedOtp.equals(request.getOtp())) {</span>
+<span class="nc" id="L65">            throw new UnauthorizedException(&quot;Invalid or expired OTP&quot;);</span>
+        }
+
+<span class="nc" id="L68">        User user = userRepository.findByEmail(request.getEmail())</span>
+<span class="nc" id="L69">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;User not found&quot;));</span>
+
+<span class="nc" id="L71">        user.setActive(true);</span>
+<span class="nc" id="L72">        user = userRepository.save(user);</span>
+<span class="nc" id="L73">        otpStorage.remove(request.getEmail() + &quot;_SIGNUP&quot;);</span>
+
+<span class="nc" id="L75">        UserRegisteredMessage msg = UserRegisteredMessage.builder()</span>
+<span class="nc" id="L76">                .messageId(UUID.randomUUID().toString())</span>
+<span class="nc" id="L77">                .userId(user.getId())</span>
+<span class="nc" id="L78">                .email(user.getEmail())</span>
+<span class="nc" id="L79">                .role(user.getRole())</span>
+<span class="nc" id="L80">                .registeredAt(LocalDateTime.now())</span>
+<span class="nc" id="L81">                .build();</span>
+<span class="nc" id="L82">        rabbitPublisher.publishUserRegistered(msg);</span>
+
+<span class="nc" id="L84">        return mapToDTO(user);</span>
+    }
+
+    // Keep existing login method signature but update refresh token
+    @Transactional
+    public AuthResponse login(LoginRequest request) {
+<span class="fc" id="L90">        User user = userRepository.findByEmail(request.getEmail())</span>
+<span class="pc" id="L91">                .orElseThrow(() -&gt; new UnauthorizedException(&quot;Invalid credentials&quot;));</span>
+
+<span class="fc bfc" id="L93" title="All 2 branches covered.">        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {</span>
+<span class="fc" id="L94">            throw new UnauthorizedException(&quot;Invalid credentials&quot;);</span>
+        }
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">        if (!user.isActive()) {</span>
+<span class="nc" id="L97">            throw new UnauthorizedException(&quot;Account is disabled or not verified&quot;);</span>
+        }
+
+<span class="fc" id="L100">        String accessToken = jwtUtil.generateToken(user.getId(), user.getEmail(), user.getRole().name());</span>
+<span class="fc" id="L101">        refreshTokenRepository.deleteByUserId(user.getId());</span>
+
+<span class="fc" id="L103">        log.info(&quot;User logged in successfully: {}&quot;, user.getEmail());</span>
+
+<span class="fc" id="L105">        RefreshToken refreshToken = RefreshToken.builder()</span>
+<span class="fc" id="L106">                .token(UUID.randomUUID().toString())</span>
+<span class="fc" id="L107">                .userId(user.getId())</span>
+<span class="fc" id="L108">                .expiryDate(LocalDateTime.now().plusDays(7))</span>
+<span class="fc" id="L109">                .isRevoked(false)</span>
+<span class="fc" id="L110">                .build();</span>
+<span class="fc" id="L111">        refreshTokenRepository.save(refreshToken);</span>
+
+<span class="fc" id="L113">        return new AuthResponse(accessToken, refreshToken.getToken(), user.getRole().name());</span>
+    }
+
+    @Transactional
+    public AuthResponse refreshToken(RefreshTokenRequest request) {
+<span class="nc" id="L118">        RefreshToken oldToken = refreshTokenRepository.findByToken(request.getRefreshToken())</span>
+<span class="nc" id="L119">                .orElseThrow(() -&gt; new UnauthorizedException(&quot;Invalid refresh token&quot;));</span>
+
+<span class="nc bnc" id="L121" title="All 4 branches missed.">        if (oldToken.isRevoked() || oldToken.getExpiryDate().isBefore(LocalDateTime.now())) {</span>
+<span class="nc" id="L122">            throw new UnauthorizedException(&quot;Refresh token expired or revoked&quot;);</span>
+        }
+
+<span class="nc" id="L125">        User user = oldToken.getUser();</span>
+<span class="nc" id="L126">        String newAccessToken = jwtUtil.generateToken(user.getId(), user.getEmail(), user.getRole().name());</span>
+
+        // Generate new refresh token and delete old
+<span class="nc" id="L129">        refreshTokenRepository.delete(oldToken);</span>
+        
+<span class="nc" id="L131">        log.info(&quot;Token refreshed for user: {}&quot;, user.getEmail());</span>
+
+<span class="nc" id="L133">        RefreshToken newRefreshToken = RefreshToken.builder()</span>
+<span class="nc" id="L134">                .token(UUID.randomUUID().toString())</span>
+<span class="nc" id="L135">                .userId(user.getId())</span>
+<span class="nc" id="L136">                .expiryDate(LocalDateTime.now().plusDays(7))</span>
+<span class="nc" id="L137">                .isRevoked(false)</span>
+<span class="nc" id="L138">                .build();</span>
+<span class="nc" id="L139">        refreshTokenRepository.save(newRefreshToken);</span>
+
+<span class="nc" id="L141">        return new AuthResponse(newAccessToken, newRefreshToken.getToken(), user.getRole().name());</span>
+    }
+
+    public UserDTO getProfile(String email) {
+<span class="nc" id="L145">        User user = userRepository.findByEmail(email)</span>
+<span class="nc" id="L146">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;User not found&quot;));</span>
+<span class="nc" id="L147">        return mapToDTO(user);</span>
+    }
+
+    public UserDTO getUserById(Long id) {
+<span class="nc" id="L151">        User user = userRepository.findById(id)</span>
+<span class="nc" id="L152">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;User not found with ID: &quot; + id));</span>
+<span class="nc" id="L153">        return mapToDTO(user);</span>
+    }
+
+    public UserDTO searchAdminUser(String emailFragment) {
+<span class="nc" id="L157">        User user = userRepository.findFirstByEmailContainingIgnoreCase(emailFragment)</span>
+<span class="nc" id="L158">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;User not found&quot;));</span>
+<span class="nc" id="L159">        return mapToDTO(user);</span>
+    }
+
+    public long countCustomers() {
+<span class="nc" id="L163">        return userRepository.countByRole(Role.CUSTOMER);</span>
+    }
+
+    @Transactional
+    public UserDTO updateProfile(String email, com.shopsphere.auth.dto.UserProfileUpdateDTO request) {
+<span class="nc" id="L168">        User user = userRepository.findByEmail(email)</span>
+<span class="nc" id="L169">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;User not found&quot;));</span>
+        
+<span class="nc bnc" id="L171" title="All 2 branches missed.">        if (request.getName() != null) user.setName(request.getName());</span>
+<span class="nc bnc" id="L172" title="All 2 branches missed.">        if (request.getPhone() != null) user.setPhone(request.getPhone());</span>
+<span class="nc bnc" id="L173" title="All 2 branches missed.">        if (request.getGender() != null) user.setGender(request.getGender());</span>
+<span class="nc bnc" id="L174" title="All 2 branches missed.">        if (request.getAddress() != null) user.setAddress(request.getAddress());</span>
+        
+<span class="nc" id="L176">        log.info(&quot;User profile updated for email: {}&quot;, email);</span>
+        
+<span class="nc" id="L178">        return mapToDTO(userRepository.save(user));</span>
+    }
+
+    @Transactional
+    public void logout(String email) {
+<span class="nc" id="L183">        User user = userRepository.findByEmail(email)</span>
+<span class="nc" id="L184">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;User not found&quot;));</span>
+<span class="nc" id="L185">        refreshTokenRepository.deleteByUserId(user.getId());</span>
+<span class="nc" id="L186">        log.info(&quot;User logged out: {}&quot;, email);</span>
+<span class="nc" id="L187">    }</span>
+
+    public void forgotPasswordRequest(ForgotPasswordRequest request) {
+<span class="nc" id="L190">        String email = request.getEmail();</span>
+<span class="nc" id="L191">        User user = userRepository.findByEmail(email)</span>
+<span class="nc" id="L192">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;User not found&quot;));</span>
+<span class="nc" id="L193">        String otp = String.format(&quot;%06d&quot;, new java.util.Random().nextInt(999999));</span>
+<span class="nc" id="L194">        otpStorage.put(email + &quot;_PWD&quot;, otp);</span>
+
+<span class="nc" id="L196">        rabbitPublisher.publishForgotPasswordOtp(email, otp);</span>
+<span class="nc" id="L197">        System.out.println(&quot;PWD OTP for &quot; + email + &quot;: &quot; + otp); // Kept for debugging</span>
+<span class="nc" id="L198">    }</span>
+
+    @Transactional
+    public void forgotPasswordVerify(String otp, ResetPasswordRequest pwdRequest) {
+<span class="nc" id="L202">        String email = pwdRequest.getEmail();</span>
+<span class="nc" id="L203">        String savedOtp = otpStorage.get(email + &quot;_PWD&quot;);</span>
+<span class="nc bnc" id="L204" title="All 4 branches missed.">        if (savedOtp == null || !savedOtp.equals(otp)) {</span>
+<span class="nc" id="L205">            throw new UnauthorizedException(&quot;Invalid or expired OTP&quot;);</span>
+        }
+
+<span class="nc" id="L208">        User user = userRepository.findByEmail(email)</span>
+<span class="nc" id="L209">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;User not found&quot;));</span>
+
+<span class="nc" id="L211">        user.setPassword(passwordEncoder.encode(pwdRequest.getNewPassword()));</span>
+<span class="nc" id="L212">        userRepository.save(user);</span>
+<span class="nc" id="L213">        otpStorage.remove(email + &quot;_PWD&quot;);</span>
+
+<span class="nc" id="L215">        refreshTokenRepository.deleteByUserId(user.getId());</span>
+<span class="nc" id="L216">    }</span>
+
+    @Transactional
+    public void changePassword(String email, ChangePasswordRequest pwdRequest) {
+<span class="nc" id="L220">        User user = userRepository.findByEmail(email)</span>
+<span class="nc" id="L221">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;User not found&quot;));</span>
+
+<span class="nc bnc" id="L223" title="All 2 branches missed.">        if (!passwordEncoder.matches(pwdRequest.getOldPassword(), user.getPassword())) {</span>
+<span class="nc" id="L224">            throw new UnauthorizedException(&quot;Invalid current password&quot;);</span>
+        }
+
+<span class="nc" id="L227">        user.setPassword(passwordEncoder.encode(pwdRequest.getNewPassword()));</span>
+<span class="nc" id="L228">        userRepository.save(user);</span>
+
+<span class="nc" id="L230">        refreshTokenRepository.deleteByUserId(user.getId());</span>
+<span class="nc" id="L231">    }</span>
+
+    private UserDTO mapToDTO(User user) {
+<span class="nc" id="L234">        return UserDTO.builder()</span>
+<span class="nc" id="L235">                .id(user.getId())</span>
+<span class="nc" id="L236">                .name(user.getName())</span>
+<span class="nc" id="L237">                .email(user.getEmail())</span>
+<span class="nc" id="L238">                .role(user.getRole())</span>
+<span class="nc" id="L239">                .isActive(user.isActive())</span>
+<span class="nc" id="L240">                .phone(user.getPhone())</span>
+<span class="nc" id="L241">                .gender(user.getGender())</span>
+<span class="nc" id="L242">                .address(user.getAddress())</span>
+<span class="nc" id="L243">                .build();</span>
+    }
+
+    @Transactional
+    public void initAdmin(SignupRequest request) {
+<span class="nc" id="L248">        long adminCount = userRepository.findAll().stream()</span>
+<span class="nc bnc" id="L249" title="All 2 branches missed.">                .filter(u -&gt; u.getRole() == Role.ADMIN)</span>
+<span class="nc" id="L250">                .count();</span>
+<span class="nc bnc" id="L251" title="All 2 branches missed.">        if (adminCount &gt; 0) {</span>
+<span class="nc" id="L252">            throw new UnauthorizedException(&quot;Admin already initialized&quot;);</span>
+        }
+
+<span class="nc bnc" id="L255" title="All 2 branches missed.">        if (userRepository.findByEmail(request.getEmail()).isPresent()) {</span>
+<span class="nc" id="L256">            throw new ConflictException(&quot;Email already registered&quot;);</span>
+        }
+
+<span class="nc" id="L259">        User admin = User.builder()</span>
+<span class="nc" id="L260">                .name(request.getName())</span>
+<span class="nc" id="L261">                .email(request.getEmail())</span>
+<span class="nc" id="L262">                .password(passwordEncoder.encode(request.getPassword()))</span>
+<span class="nc" id="L263">                .role(Role.ADMIN)</span>
+<span class="nc" id="L264">                .isActive(true) // instantly active</span>
+<span class="nc" id="L265">                .build();</span>
+<span class="nc" id="L266">        userRepository.save(admin);</span>
+<span class="nc" id="L267">    }</span>
+
+    @Transactional
+    public void createAdmin(SignupRequest request) {
+<span class="nc bnc" id="L271" title="All 2 branches missed.">        if (userRepository.findByEmail(request.getEmail()).isPresent()) {</span>
+<span class="nc" id="L272">            throw new ConflictException(&quot;Email already registered&quot;);</span>
+        }
+
+<span class="nc" id="L275">        User admin = User.builder()</span>
+<span class="nc" id="L276">                .name(request.getName())</span>
+<span class="nc" id="L277">                .email(request.getEmail())</span>
+<span class="nc" id="L278">                .password(passwordEncoder.encode(request.getPassword()))</span>
+<span class="nc" id="L279">                .role(Role.ADMIN)</span>
+<span class="nc" id="L280">                .isActive(true) // instantly active</span>
+<span class="nc" id="L281">                .build();</span>
+<span class="nc" id="L282">        userRepository.save(admin);</span>
+<span class="nc" id="L283">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

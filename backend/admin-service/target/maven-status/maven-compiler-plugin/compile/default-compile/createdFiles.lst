@@ -1,0 +1,14 @@
+com\shopsphere\admin\repository\ProcessedMessageRepository.class
+com\shopsphere\admin\config\SecurityConfig.class
+com\shopsphere\admin\entity\ProcessedMessage.class
+com\shopsphere\admin\entity\LowStockAlert$LowStockAlertBuilder.class
+com\shopsphere\admin\config\RabbitMQConfig.class
+com\shopsphere\admin\model\AdminMetrics.class
+com\shopsphere\admin\controller\AdminController.class
+com\shopsphere\admin\feign\OrderFeignClient.class
+com\shopsphere\admin\config\SwaggerConfig.class
+com\shopsphere\admin\entity\LowStockAlert.class
+com\shopsphere\admin\listener\MetricsListener.class
+com\shopsphere\admin\repository\MetricsRepository.class
+com\shopsphere\admin\repository\LowStockAlertRepository.class
+com\shopsphere\admin\AdminApplication.class

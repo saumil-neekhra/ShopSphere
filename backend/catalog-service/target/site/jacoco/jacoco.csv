@@ -1,0 +1,17 @@
+GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
+catalog-service,com.shopsphere.catalog.entity,ProcessedMessage.ProcessedMessageBuilder,37,0,0,0,1,0,6,0,6,0
+catalog-service,com.shopsphere.catalog.entity,Review,327,0,56,0,11,0,49,0,21,0
+catalog-service,com.shopsphere.catalog.entity,Review.ReviewBuilder,73,0,0,0,1,0,10,0,10,0
+catalog-service,com.shopsphere.catalog.entity,Product,509,69,96,0,1,16,64,20,16,20
+catalog-service,com.shopsphere.catalog.entity,ProcessedMessage,172,0,30,0,7,0,28,0,13,0
+catalog-service,com.shopsphere.catalog.entity,Category,293,0,50,0,10,0,45,0,20,0
+catalog-service,com.shopsphere.catalog.entity,Product.ProductBuilder,161,0,6,0,1,0,19,0,16,0
+catalog-service,com.shopsphere.catalog.entity,Wishlist,215,0,38,0,8,0,34,0,15,0
+catalog-service,com.shopsphere.catalog.entity,Category.CategoryBuilder,74,0,2,0,1,0,10,0,9,0
+catalog-service,com.shopsphere.catalog.entity,Wishlist.WishlistBuilder,46,0,0,0,1,0,7,0,7,0
+catalog-service,com.shopsphere.catalog.controller,CatalogController,300,0,2,0,58,0,23,0,22,0
+catalog-service,com.shopsphere.catalog.config,RabbitMQConfig,12,0,0,0,3,0,3,0,3,0
+catalog-service,com.shopsphere.catalog.config,SecurityConfig,81,0,0,0,11,0,5,0,5,0
+catalog-service,com.shopsphere.catalog.config,SwaggerConfig,52,0,0,0,13,0,2,0,2,0
+catalog-service,com.shopsphere.catalog,CatalogApplication,8,0,0,0,3,0,2,0,2,0
+catalog-service,com.shopsphere.catalog.service,ProductService,625,144,33,5,144,40,51,8,33,7

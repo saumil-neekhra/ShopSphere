@@ -1,0 +1,11 @@
+GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
+admin-service,com.shopsphere.admin.listener,MetricsListener,336,0,18,0,82,0,19,0,10,0
+admin-service,com.shopsphere.admin,AdminApplication,8,0,0,0,3,0,2,0,2,0
+admin-service,com.shopsphere.admin.model,AdminMetrics,221,32,46,0,4,4,34,5,11,5
+admin-service,com.shopsphere.admin.controller,AdminController,36,94,1,1,9,14,4,3,3,3
+admin-service,com.shopsphere.admin.entity,LowStockAlert.LowStockAlertBuilder,83,0,2,0,1,0,11,0,10,0
+admin-service,com.shopsphere.admin.entity,LowStockAlert,302,0,46,0,11,0,45,0,22,0
+admin-service,com.shopsphere.admin.entity,ProcessedMessage,168,0,30,0,6,0,27,0,12,0
+admin-service,com.shopsphere.admin.config,SwaggerConfig,52,0,0,0,13,0,2,0,2,0
+admin-service,com.shopsphere.admin.config,SecurityConfig,54,0,0,0,9,0,5,0,5,0
+admin-service,com.shopsphere.admin.config,RabbitMQConfig,92,0,0,0,17,0,13,0,13,0

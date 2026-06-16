@@ -1,0 +1,475 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrderService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">order-service</a> &gt; <a href="index.source.html" class="el_package">com.shopsphere.order.service</a> &gt; <span class="el_source">OrderService.java</span></div><h1>OrderService.java</h1><pre class="source lang-java linenums">package com.shopsphere.order.service;
+
+import com.shopsphere.common.dto.ApiResponse;
+import com.shopsphere.common.dto.ProductDTO;
+import com.shopsphere.common.enums.OrderStatus;
+import com.shopsphere.common.enums.PaymentStatus;
+import com.shopsphere.common.enums.PaymentMode;
+import com.shopsphere.common.exception.BadRequestException;
+import com.shopsphere.common.exception.ResourceNotFoundException;
+import com.shopsphere.common.message.OrderItemMessage;
+import com.shopsphere.common.message.OrderPlacedMessage;
+import com.shopsphere.common.message.OrderCancelledMessage;
+import com.shopsphere.order.client.AuthFeignClient;
+import com.shopsphere.order.client.CatalogFeignClient;
+import com.shopsphere.order.dto.*;
+import com.shopsphere.order.entity.*;
+import com.shopsphere.order.repository.*;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import com.razorpay.RazorpayClient;
+import com.razorpay.Utils;
+import org.json.JSONObject;
+import org.springframework.beans.factory.annotation.Value;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import com.shopsphere.common.constants.RabbitMQConstants;
+
+@Service
+<span class="fc" id="L37">@RequiredArgsConstructor</span>
+<span class="fc" id="L38">@Slf4j</span>
+public class OrderService {
+
+    private final CartRepository cartRepository;
+    private final CartItemRepository cartItemRepository;
+    private final OrderRepository orderRepository;
+    private final OrderItemRepository orderItemRepository;
+    private final PaymentRepository paymentRepository;
+    private final CatalogFeignClient catalogFeignClient;
+    private final AuthFeignClient authFeignClient;
+    private final RabbitTemplate rabbitTemplate;
+    private final RazorpayClient razorpayClient;
+
+    @Value(&quot;${razorpay.key.id}&quot;)
+    private String razorpayKeyId;
+
+    @Value(&quot;${razorpay.key.secret}&quot;)
+    private String razorpayKeySecret;
+
+    // --- CART LOGIC ---
+
+    public CartDTO getCart(Long userId) {
+<span class="fc" id="L60">        Cart cart = cartRepository.findByUserId(userId).orElseGet(() -&gt; {</span>
+<span class="nc" id="L61">            Cart newCart = Cart.builder().userId(userId).build();</span>
+<span class="nc" id="L62">            return cartRepository.save(newCart);</span>
+        });
+
+<span class="fc" id="L65">        List&lt;CartItem&gt; items = cartItemRepository.findByCartId(cart.getId());</span>
+        
+<span class="fc" id="L67">        List&lt;CartItemDTO&gt; itemDTOs = items.stream().map(item -&gt; CartItemDTO.builder()</span>
+<span class="fc" id="L68">                .id(item.getId())</span>
+<span class="fc" id="L69">                .productId(item.getProductId())</span>
+<span class="fc" id="L70">                .productName(item.getProductName())</span>
+<span class="fc" id="L71">                .unitPrice(item.getUnitPrice())</span>
+<span class="fc" id="L72">                .quantity(item.getQuantity())</span>
+<span class="fc" id="L73">                .imageUrl(item.getImageUrl())</span>
+<span class="fc" id="L74">                .build()).collect(Collectors.toList());</span>
+
+<span class="fc" id="L76">        BigDecimal total = items.stream()</span>
+<span class="fc" id="L77">                .map(item -&gt; item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())))</span>
+<span class="fc" id="L78">                .reduce(BigDecimal.ZERO, BigDecimal::add);</span>
+
+<span class="fc" id="L80">        return CartDTO.builder()</span>
+<span class="fc" id="L81">                .id(cart.getId())</span>
+<span class="fc" id="L82">                .userId(userId)</span>
+<span class="fc" id="L83">                .items(itemDTOs)</span>
+<span class="fc" id="L84">                .totalAmount(total)</span>
+<span class="fc" id="L85">                .build();</span>
+    }
+
+    @Transactional
+    public CartDTO addToCart(Long userId, CartItemRequest request) {
+<span class="nc" id="L90">        ApiResponse&lt;Boolean&gt; stockCheck = catalogFeignClient.checkStock(request.getProductId(), request.getQuantity());</span>
+<span class="nc bnc" id="L91" title="All 6 branches missed.">        if (stockCheck == null || !stockCheck.isSuccess() || Boolean.FALSE.equals(stockCheck.getData())) {</span>
+<span class="nc" id="L92">            throw new BadRequestException(&quot;Not enough stock for product ID: &quot; + request.getProductId());</span>
+        }
+
+<span class="nc" id="L95">        ApiResponse&lt;ProductDTO&gt; productRes = catalogFeignClient.getProductById(request.getProductId());</span>
+<span class="nc bnc" id="L96" title="All 6 branches missed.">        if (productRes == null || !productRes.isSuccess() || productRes.getData() == null) {</span>
+<span class="nc" id="L97">            log.error(&quot;Product not found via Feign for ID: {}&quot;, request.getProductId());</span>
+<span class="nc" id="L98">            throw new ResourceNotFoundException(&quot;Product not found via Feign&quot;);</span>
+        }
+<span class="nc" id="L100">        ProductDTO product = productRes.getData();</span>
+<span class="nc" id="L101">        log.info(&quot;Adding to cart: userId={}, productId={}, qty={}&quot;, userId, request.getProductId(), request.getQuantity());</span>
+
+<span class="nc" id="L103">        Cart cart = cartRepository.findByUserId(userId).orElseGet(() -&gt; </span>
+<span class="nc" id="L104">            cartRepository.save(Cart.builder().userId(userId).build())</span>
+        );
+
+<span class="nc" id="L107">        List&lt;CartItem&gt; existingItems = cartItemRepository.findByCartId(cart.getId());</span>
+<span class="nc" id="L108">        CartItem existingItem = existingItems.stream()</span>
+<span class="nc" id="L109">                .filter(item -&gt; item.getProductId().equals(request.getProductId()))</span>
+<span class="nc" id="L110">                .findFirst().orElse(null);</span>
+
+<span class="nc bnc" id="L112" title="All 2 branches missed.">        if (existingItem != null) {</span>
+<span class="nc" id="L113">            existingItem.setQuantity(existingItem.getQuantity() + request.getQuantity());</span>
+<span class="nc" id="L114">            cartItemRepository.save(existingItem);</span>
+        } else {
+<span class="nc" id="L116">            CartItem newItem = CartItem.builder()</span>
+<span class="nc" id="L117">                    .cartId(cart.getId())</span>
+<span class="nc" id="L118">                    .productId(product.getId())</span>
+<span class="nc" id="L119">                    .productName(product.getName())</span>
+<span class="nc" id="L120">                    .unitPrice(product.getPrice())</span>
+<span class="nc" id="L121">                    .quantity(request.getQuantity())</span>
+<span class="nc" id="L122">                    .imageUrl(product.getImageUrl())</span>
+<span class="nc" id="L123">                    .build();</span>
+<span class="nc" id="L124">            cartItemRepository.save(newItem);</span>
+        }
+
+<span class="nc" id="L127">        return getCart(userId);</span>
+    }
+
+    @Transactional
+    public void removeFromCart(Long userId, Long itemId) {
+<span class="nc" id="L132">        Cart cart = cartRepository.findByUserId(userId).orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Cart not found&quot;));</span>
+<span class="nc" id="L133">        CartItem item = cartItemRepository.findById(itemId).orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Item not found&quot;));</span>
+<span class="nc bnc" id="L134" title="All 2 branches missed.">        if (!item.getCartId().equals(cart.getId())) {</span>
+<span class="nc" id="L135">            throw new BadRequestException(&quot;Item does not belong to cart&quot;);</span>
+        }
+<span class="nc" id="L137">        cartItemRepository.delete(item);</span>
+<span class="nc" id="L138">    }</span>
+
+    // --- CHECKOUT LOGIC ---
+
+    @Transactional
+    public OrderDTO checkoutStart(Long userId) {
+<span class="fc" id="L144">        CartDTO cartDto = getCart(userId);</span>
+<span class="pc bpc" id="L145" title="1 of 2 branches missed.">        if (cartDto.getItems().isEmpty()) {</span>
+<span class="nc" id="L146">            throw new BadRequestException(&quot;Cart is empty&quot;);</span>
+        }
+
+<span class="fc" id="L149">        Order order = Order.builder()</span>
+<span class="fc" id="L150">                .userId(userId)</span>
+<span class="fc" id="L151">                .status(OrderStatus.DRAFT)</span>
+<span class="fc" id="L152">                .totalAmount(cartDto.getTotalAmount())</span>
+<span class="fc" id="L153">                .paymentStatus(PaymentStatus.PENDING)</span>
+<span class="fc" id="L154">                .build();</span>
+<span class="fc" id="L155">        order = orderRepository.save(order);</span>
+        
+<span class="fc" id="L157">        log.info(&quot;Checkout started for userId={}, created orderId={}&quot;, userId, order.getId());</span>
+
+<span class="fc bfc" id="L159" title="All 2 branches covered.">        for (CartItemDTO cartItem : cartDto.getItems()) {</span>
+<span class="fc" id="L160">            OrderItem orderItem = OrderItem.builder()</span>
+<span class="fc" id="L161">                    .orderId(order.getId())</span>
+<span class="fc" id="L162">                    .productId(cartItem.getProductId())</span>
+<span class="fc" id="L163">                    .productName(cartItem.getProductName())</span>
+<span class="fc" id="L164">                    .unitPrice(cartItem.getUnitPrice())</span>
+<span class="fc" id="L165">                    .quantity(cartItem.getQuantity())</span>
+<span class="fc" id="L166">                    .imageUrl(cartItem.getImageUrl())</span>
+<span class="fc" id="L167">                    .build();</span>
+<span class="fc" id="L168">            orderItemRepository.save(orderItem);</span>
+<span class="fc" id="L169">        }</span>
+
+<span class="fc" id="L171">        return mapOrderToDTO(order);</span>
+    }
+
+    @Transactional
+    public OrderDTO checkoutAddress(Long userId, Long orderId, AddressRequest request) {
+<span class="nc" id="L176">        Order order = getOrderAndVerifyUser(orderId, userId);</span>
+<span class="nc" id="L177">        order.setShippingAddress(request.getAddress());</span>
+<span class="nc" id="L178">        return mapOrderToDTO(orderRepository.save(order));</span>
+    }
+
+    @Transactional
+    public OrderDTO checkoutDelivery(Long userId, Long orderId, DeliveryRequest request) {
+<span class="nc" id="L183">        Order order = getOrderAndVerifyUser(orderId, userId);</span>
+<span class="nc" id="L184">        order.setDeliveryMethod(request.getDeliveryMethod());</span>
+<span class="nc" id="L185">        return mapOrderToDTO(orderRepository.save(order));</span>
+    }
+
+    @Transactional
+    public PaymentDTO checkoutPayment(Long userId, Long orderId, PaymentRequest request) {
+<span class="nc" id="L190">        Order order = getOrderAndVerifyUser(orderId, userId);</span>
+        
+<span class="nc bnc" id="L192" title="All 4 branches missed.">        if (order.getShippingAddress() == null || order.getDeliveryMethod() == null) {</span>
+<span class="nc" id="L193">            throw new BadRequestException(&quot;Missing address or delivery method&quot;);</span>
+        }
+        
+<span class="nc" id="L196">        order.setStatus(OrderStatus.CHECKOUT);</span>
+<span class="nc" id="L197">        order.setPaymentMode(request.getMode());</span>
+<span class="nc" id="L198">        orderRepository.save(order);</span>
+        
+<span class="nc" id="L200">        log.info(&quot;Payment initialized for orderId={}, mode={}&quot;, orderId, request.getMode());</span>
+        
+<span class="nc" id="L202">        Payment payment = paymentRepository.findByOrderId(orderId).orElse(new Payment());</span>
+<span class="nc" id="L203">        payment.setOrderId(order.getId());</span>
+<span class="nc" id="L204">        payment.setPaymentMode(request.getMode());</span>
+<span class="nc" id="L205">        payment.setPaymentStatus(PaymentStatus.PENDING);</span>
+<span class="nc" id="L206">        payment.setAmount(order.getTotalAmount());</span>
+        
+<span class="nc" id="L208">        payment = paymentRepository.save(payment);</span>
+
+<span class="nc bnc" id="L210" title="All 4 branches missed.">        if (request.getMode() == PaymentMode.UPI || request.getMode() == PaymentMode.CARD) {</span>
+            try {
+<span class="nc" id="L212">                JSONObject orderRequest = new JSONObject();</span>
+<span class="nc" id="L213">                orderRequest.put(&quot;amount&quot;, order.getTotalAmount().multiply(new BigDecimal(100)).intValue()); // amount in paise</span>
+<span class="nc" id="L214">                orderRequest.put(&quot;currency&quot;, &quot;INR&quot;);</span>
+<span class="nc" id="L215">                orderRequest.put(&quot;receipt&quot;, &quot;order_rcptid_&quot; + order.getId());</span>
+
+<span class="nc" id="L217">                com.razorpay.Order razorpayOrder = razorpayClient.orders.create(orderRequest);</span>
+<span class="nc" id="L218">                payment.setRazorpayOrderId(razorpayOrder.get(&quot;id&quot;));</span>
+<span class="nc" id="L219">                paymentRepository.save(payment);</span>
+                
+<span class="nc" id="L221">                log.info(&quot;Razorpay order created: {}&quot;, payment.getRazorpayOrderId());</span>
+<span class="nc" id="L222">            } catch (Exception e) {</span>
+<span class="nc" id="L223">                log.error(&quot;Error creating Razorpay order: {}&quot;, e.getMessage(), e);</span>
+<span class="nc" id="L224">                throw new BadRequestException(&quot;Could not initiate Razorpay payment: &quot; + e.getMessage());</span>
+<span class="nc" id="L225">            }</span>
+        }
+        
+<span class="nc" id="L228">        return mapPaymentToDTO(payment);</span>
+    }
+
+    @Transactional
+    public OrderDTO verifyPayment(Long userId, Long orderId, PaymentVerificationRequest request, String userEmail) {
+<span class="nc" id="L233">        com.shopsphere.order.entity.Order order = getOrderAndVerifyUser(orderId, userId);</span>
+<span class="nc" id="L234">        Payment payment = paymentRepository.findByOrderId(orderId)</span>
+<span class="nc" id="L235">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Payment record not found&quot;));</span>
+
+        try {
+<span class="nc" id="L238">            String signatureData = request.getRazorpayOrderId() + &quot;|&quot; + request.getRazorpayPaymentId();</span>
+<span class="nc" id="L239">            boolean isValid = Utils.verifyPaymentSignature(new JSONObject()</span>
+<span class="nc" id="L240">                    .put(&quot;razorpay_order_id&quot;, request.getRazorpayOrderId())</span>
+<span class="nc" id="L241">                    .put(&quot;razorpay_payment_id&quot;, request.getRazorpayPaymentId())</span>
+<span class="nc" id="L242">                    .put(&quot;razorpay_signature&quot;, request.getRazorpaySignature()), razorpayKeySecret);</span>
+
+<span class="nc bnc" id="L244" title="All 2 branches missed.">            if (isValid) {</span>
+<span class="nc" id="L245">                payment.setPaymentStatus(PaymentStatus.SUCCESS);</span>
+<span class="nc" id="L246">                payment.setTransactionId(request.getRazorpayPaymentId());</span>
+<span class="nc" id="L247">                paymentRepository.save(payment);</span>
+
+<span class="nc" id="L249">                return placeOrderAfterPayment(order, payment, userId, userEmail);</span>
+            } else {
+<span class="nc" id="L251">                payment.setPaymentStatus(PaymentStatus.FAILED);</span>
+<span class="nc" id="L252">                payment.setFailureReason(&quot;Invalid signature&quot;);</span>
+<span class="nc" id="L253">                paymentRepository.save(payment);</span>
+<span class="nc" id="L254">                throw new BadRequestException(&quot;Payment verification failed&quot;);</span>
+            }
+<span class="nc" id="L256">        } catch (Exception e) {</span>
+<span class="nc" id="L257">            log.error(&quot;Payment verification error&quot;, e);</span>
+<span class="nc" id="L258">            throw new BadRequestException(&quot;Payment verification failed&quot;);</span>
+        }
+    }
+
+    private OrderDTO placeOrderAfterPayment(com.shopsphere.order.entity.Order order, Payment payment, Long userId, String userEmail) {
+<span class="nc" id="L263">        order.setStatus(OrderStatus.PAID);</span>
+<span class="nc" id="L264">        order.setPaymentStatus(PaymentStatus.SUCCESS);</span>
+<span class="nc" id="L265">        order.setPlacedAt(LocalDateTime.now());</span>
+<span class="nc" id="L266">        orderRepository.save(order);</span>
+
+<span class="nc" id="L268">        log.info(&quot;Order successfully placed: orderId={}, userId={}&quot;, order.getId(), userId);</span>
+
+<span class="nc" id="L270">        List&lt;OrderItem&gt; items = orderItemRepository.findByOrderId(order.getId());</span>
+
+        // Empties cart
+<span class="nc" id="L273">        Cart cart = cartRepository.findByUserId(userId).orElse(null);</span>
+<span class="nc bnc" id="L274" title="All 2 branches missed.">        if (cart != null) {</span>
+<span class="nc" id="L275">            cartItemRepository.deleteByCartId(cart.getId());</span>
+        }
+
+        // Fire RabbitMQ OrderPlacedMessage
+<span class="nc" id="L279">        List&lt;OrderItemMessage&gt; itemMessages = items.stream().map(i -&gt; OrderItemMessage.builder()</span>
+<span class="nc" id="L280">                .productId(i.getProductId())</span>
+<span class="nc" id="L281">                .productName(i.getProductName())</span>
+<span class="nc" id="L282">                .quantity(i.getQuantity())</span>
+<span class="nc" id="L283">                .unitPrice(i.getUnitPrice())</span>
+<span class="nc" id="L284">                .build()).collect(Collectors.toList());</span>
+
+        // Get latest email from database via Auth Service instead of relying on Principal (which might be stale)
+<span class="nc" id="L287">        String latestEmail = userEmail;</span>
+        try {
+<span class="nc" id="L289">            var userResponse = authFeignClient.getUserById(userId);</span>
+<span class="nc bnc" id="L290" title="All 4 branches missed.">            if (userResponse != null &amp;&amp; userResponse.getData() != null) {</span>
+<span class="nc" id="L291">                latestEmail = userResponse.getData().getEmail();</span>
+            }
+<span class="nc" id="L293">        } catch (Exception e) {</span>
+<span class="nc" id="L294">            log.warn(&quot;Failed to fetch latest email for userId={}, falling back to session email&quot;, userId);</span>
+<span class="nc" id="L295">        }</span>
+
+<span class="nc" id="L297">        OrderPlacedMessage msg = OrderPlacedMessage.builder()</span>
+<span class="nc" id="L298">                .messageId(UUID.randomUUID().toString())</span>
+<span class="nc" id="L299">                .orderId(order.getId())</span>
+<span class="nc" id="L300">                .userId(userId)</span>
+<span class="nc" id="L301">                .userEmail(latestEmail)</span>
+<span class="nc" id="L302">                .items(itemMessages)</span>
+<span class="nc" id="L303">                .totalAmount(order.getTotalAmount())</span>
+<span class="nc" id="L304">                .placedAt(order.getPlacedAt())</span>
+<span class="nc" id="L305">                .build();</span>
+
+<span class="nc" id="L307">        rabbitTemplate.convertAndSend(RabbitMQConstants.ORDER_EXCHANGE, RabbitMQConstants.ROUTING_ORDER_PLACED, msg);</span>
+
+        // Reduce stock in catalog synchronously
+<span class="nc bnc" id="L310" title="All 2 branches missed.">        for (OrderItem item : items) {</span>
+<span class="nc" id="L311">            catalogFeignClient.reduceStock(item.getProductId(), item.getQuantity());</span>
+<span class="nc" id="L312">        }</span>
+
+<span class="nc" id="L314">        return mapOrderToDTO(order);</span>
+    }
+
+    @Transactional
+    public OrderDTO placeOrder(Long userId, Long orderId, String userEmail) {
+<span class="nc" id="L319">        com.shopsphere.order.entity.Order order = getOrderAndVerifyUser(orderId, userId);</span>
+<span class="nc" id="L320">        Payment payment = paymentRepository.findByOrderId(orderId)</span>
+<span class="nc" id="L321">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Payment record not found&quot;));</span>
+                
+<span class="nc bnc" id="L323" title="All 4 branches missed.">        if (order.getStatus() != OrderStatus.CHECKOUT || payment.getPaymentStatus() != PaymentStatus.PENDING) {</span>
+<span class="nc" id="L324">            throw new BadRequestException(&quot;Invalid state for place order&quot;);</span>
+        }
+
+<span class="nc bnc" id="L327" title="All 2 branches missed.">        if (payment.getPaymentMode() != PaymentMode.COD) {</span>
+<span class="nc" id="L328">            throw new BadRequestException(&quot;Only COD orders can be placed directly. Others require payment verification.&quot;);</span>
+        }
+
+        // For COD, we just mark it as SUCCESS (or PLACED)
+<span class="nc" id="L332">        payment.setPaymentStatus(PaymentStatus.SUCCESS);</span>
+<span class="nc" id="L333">        payment.setTransactionId(&quot;COD-&quot; + UUID.randomUUID().toString());</span>
+<span class="nc" id="L334">        paymentRepository.save(payment);</span>
+        
+<span class="nc" id="L336">        return placeOrderAfterPayment(order, payment, userId, userEmail);</span>
+    }
+
+    public List&lt;OrderDTO&gt; searchOrders(Long userId, OrderStatus status) {
+<span class="nc bnc" id="L340" title="All 4 branches missed.">        if (userId != null &amp;&amp; status != null) {</span>
+<span class="nc" id="L341">            return orderRepository.findByUserIdAndStatus(userId, status).stream()</span>
+<span class="nc" id="L342">                    .map(this::mapOrderToDTO).collect(Collectors.toList());</span>
+<span class="nc bnc" id="L343" title="All 2 branches missed.">        } else if (userId != null) {</span>
+<span class="nc" id="L344">            return orderRepository.findByUserId(userId).stream()</span>
+<span class="nc" id="L345">                    .map(this::mapOrderToDTO).collect(Collectors.toList());</span>
+<span class="nc bnc" id="L346" title="All 2 branches missed.">        } else if (status != null) {</span>
+<span class="nc" id="L347">            return orderRepository.findByStatus(status).stream()</span>
+<span class="nc" id="L348">                    .map(this::mapOrderToDTO).collect(Collectors.toList());</span>
+        }
+<span class="nc" id="L350">        return orderRepository.findAll().stream()</span>
+<span class="nc" id="L351">                .map(this::mapOrderToDTO).collect(Collectors.toList());</span>
+    }
+
+    public OrderDTO getOrderDetails(Long userId, Long orderId) {
+<span class="nc" id="L355">        Order order = getOrderAndVerifyUser(orderId, userId);</span>
+<span class="nc" id="L356">        return mapOrderToDTO(order);</span>
+    }
+
+    public PaymentDTO getPaymentStatus(Long userId, Long orderId) {
+<span class="nc" id="L360">        getOrderAndVerifyUser(orderId, userId); // verify ownership</span>
+<span class="nc" id="L361">        Payment payment = paymentRepository.findByOrderId(orderId)</span>
+<span class="nc" id="L362">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Payment record not found&quot;));</span>
+<span class="nc" id="L363">        return mapPaymentToDTO(payment);</span>
+    }
+
+    @Transactional
+    public OrderDTO updateOrderStatus(Long orderId, OrderStatus status) {
+<span class="nc" id="L368">        Order order = orderRepository.findById(orderId)</span>
+<span class="nc" id="L369">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Order not found&quot;));</span>
+<span class="nc" id="L370">        order.setStatus(status);</span>
+<span class="nc" id="L371">        return mapOrderToDTO(orderRepository.save(order));</span>
+    }
+
+    @Transactional
+    public OrderDTO cancelOrder(Long userId, Long orderId, String userEmail) {
+<span class="nc" id="L376">        Order order = getOrderAndVerifyUser(orderId, userId);</span>
+<span class="nc bnc" id="L377" title="All 2 branches missed.">        if (order.getStatus() == OrderStatus.CANCELLED) {</span>
+<span class="nc" id="L378">            throw new BadRequestException(&quot;Order is already cancelled&quot;);</span>
+        }
+        
+<span class="nc" id="L381">        order.setStatus(OrderStatus.CANCELLED);</span>
+<span class="nc" id="L382">        orderRepository.save(order);</span>
+        
+<span class="nc" id="L384">        log.info(&quot;Order cancelled: orderId={}, userId={}&quot;, order.getId(), userId);</span>
+        
+<span class="nc" id="L386">        List&lt;OrderItem&gt; items = orderItemRepository.findByOrderId(order.getId());</span>
+        
+        // Increase stock back
+<span class="nc bnc" id="L389" title="All 2 branches missed.">        for (OrderItem item : items) {</span>
+<span class="nc" id="L390">            catalogFeignClient.increaseStock(item.getProductId(), item.getQuantity());</span>
+<span class="nc" id="L391">        }</span>
+
+        // Fire RabbitMQ OrderCancelledMessage
+<span class="nc" id="L394">        List&lt;OrderItemMessage&gt; itemMessages = items.stream().map(i -&gt; OrderItemMessage.builder()</span>
+<span class="nc" id="L395">                .productId(i.getProductId())</span>
+<span class="nc" id="L396">                .productName(i.getProductName())</span>
+<span class="nc" id="L397">                .quantity(i.getQuantity())</span>
+<span class="nc" id="L398">                .unitPrice(i.getUnitPrice())</span>
+<span class="nc" id="L399">                .build()).collect(Collectors.toList());</span>
+
+<span class="nc" id="L401">        OrderCancelledMessage msg = OrderCancelledMessage.builder()</span>
+<span class="nc" id="L402">                .messageId(UUID.randomUUID().toString())</span>
+<span class="nc" id="L403">                .orderId(order.getId())</span>
+<span class="nc" id="L404">                .userId(userId)</span>
+<span class="nc" id="L405">                .cancelledBy(userEmail)</span>
+<span class="nc" id="L406">                .reason(&quot;User requested cancellation&quot;)</span>
+<span class="nc" id="L407">                .items(itemMessages)</span>
+<span class="nc" id="L408">                .cancelledAt(LocalDateTime.now())</span>
+<span class="nc" id="L409">                .build();</span>
+                
+<span class="nc" id="L411">        rabbitTemplate.convertAndSend(RabbitMQConstants.ORDER_EXCHANGE, RabbitMQConstants.ROUTING_ORDER_CANCELLED, msg);</span>
+        
+<span class="nc" id="L413">        return mapOrderToDTO(order);</span>
+    }
+
+    private Order getOrderAndVerifyUser(Long orderId, Long userId) {
+<span class="nc" id="L417">        Order order = orderRepository.findById(orderId).orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Order not found&quot;));</span>
+<span class="nc bnc" id="L418" title="All 2 branches missed.">        if (!order.getUserId().equals(userId)) {</span>
+<span class="nc" id="L419">            throw new BadRequestException(&quot;Order does not belong to user&quot;);</span>
+        }
+<span class="nc" id="L421">        return order;</span>
+    }
+
+    private OrderDTO mapOrderToDTO(Order order) {
+<span class="fc" id="L425">        List&lt;OrderItemDTO&gt; items = orderItemRepository.findByOrderId(order.getId()).stream()</span>
+<span class="pc" id="L426">                .map(i -&gt; OrderItemDTO.builder()</span>
+<span class="nc" id="L427">                        .id(i.getId())</span>
+<span class="nc" id="L428">                        .productId(i.getProductId())</span>
+<span class="nc" id="L429">                        .productName(i.getProductName())</span>
+<span class="nc" id="L430">                        .unitPrice(i.getUnitPrice())</span>
+<span class="nc" id="L431">                        .quantity(i.getQuantity())</span>
+<span class="nc" id="L432">                        .imageUrl(i.getImageUrl())</span>
+<span class="pc" id="L433">                        .build()).collect(Collectors.toList());</span>
+                        
+<span class="fc" id="L435">        return OrderDTO.builder()</span>
+<span class="fc" id="L436">                .id(order.getId())</span>
+<span class="fc" id="L437">                .userId(order.getUserId())</span>
+<span class="fc" id="L438">                .status(order.getStatus())</span>
+<span class="fc" id="L439">                .totalAmount(order.getTotalAmount())</span>
+<span class="fc" id="L440">                .shippingAddress(order.getShippingAddress())</span>
+<span class="fc" id="L441">                .deliveryMethod(order.getDeliveryMethod())</span>
+<span class="fc" id="L442">                .paymentMode(order.getPaymentMode())</span>
+<span class="fc" id="L443">                .paymentStatus(order.getPaymentStatus())</span>
+<span class="fc" id="L444">                .placedAt(order.getPlacedAt())</span>
+<span class="fc" id="L445">                .createdAt(order.getCreatedAt())</span>
+<span class="fc" id="L446">                .items(items)</span>
+<span class="fc" id="L447">                .build();</span>
+    }
+
+    private PaymentDTO mapPaymentToDTO(Payment payment) {
+<span class="nc" id="L451">        return PaymentDTO.builder()</span>
+<span class="nc" id="L452">                .id(payment.getId())</span>
+<span class="nc" id="L453">                .orderId(payment.getOrderId())</span>
+<span class="nc" id="L454">                .paymentMode(payment.getPaymentMode())</span>
+<span class="nc" id="L455">                .paymentStatus(payment.getPaymentStatus())</span>
+<span class="nc" id="L456">                .transactionId(payment.getTransactionId())</span>
+<span class="nc" id="L457">                .razorpayOrderId(payment.getRazorpayOrderId())</span>
+<span class="nc" id="L458">                .razorpayKeyId(razorpayKeyId)</span>
+<span class="nc" id="L459">                .amount(payment.getAmount())</span>
+<span class="nc" id="L460">                .createdAt(payment.getCreatedAt())</span>
+<span class="nc" id="L461">                .build();</span>
+    }
+
+    public java.util.Map&lt;String, Object&gt; getOrderSummary() {
+<span class="fc" id="L465">        long totalOrders = orderRepository.count();</span>
+<span class="fc" id="L466">        java.math.BigDecimal totalRevenue = orderRepository.sumTotalAmount();</span>
+<span class="pc bpc" id="L467" title="1 of 2 branches missed.">        if (totalRevenue == null) totalRevenue = java.math.BigDecimal.ZERO;</span>
+        
+<span class="fc" id="L469">        java.util.Map&lt;String, Object&gt; summary = new java.util.HashMap&lt;&gt;();</span>
+<span class="fc" id="L470">        summary.put(&quot;totalOrders&quot;, totalOrders);</span>
+<span class="fc" id="L471">        summary.put(&quot;totalRevenue&quot;, totalRevenue.doubleValue());</span>
+<span class="fc" id="L472">        return summary;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

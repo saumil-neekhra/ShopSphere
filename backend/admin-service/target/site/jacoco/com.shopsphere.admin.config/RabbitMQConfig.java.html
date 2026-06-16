@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RabbitMQConfig.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">admin-service</a> &gt; <a href="index.source.html" class="el_package">com.shopsphere.admin.config</a> &gt; <span class="el_source">RabbitMQConfig.java</span></div><h1>RabbitMQConfig.java</h1><pre class="source lang-java linenums">package com.shopsphere.admin.config;
+
+import com.shopsphere.common.constants.RabbitMQConstants;
+import org.springframework.amqp.core.*;
+import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
+import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+<span class="nc" id="L11">public class RabbitMQConfig {</span>
+
+    @Bean
+    public MessageConverter jsonMessageConverter() {
+<span class="nc" id="L15">        return new Jackson2JsonMessageConverter();</span>
+    }
+
+    @Bean
+    public Queue orderPlacedAdminQueue() {
+<span class="nc" id="L20">        return QueueBuilder.durable(RabbitMQConstants.QUEUE_ADMIN_ORDER_PLACED)</span>
+<span class="nc" id="L21">                .withArgument(&quot;x-dead-letter-exchange&quot;, RabbitMQConstants.DLX_EXCHANGE).build();</span>
+    }
+
+    @Bean
+    public Queue userRegisteredQueue() {
+<span class="nc" id="L26">        return QueueBuilder.durable(RabbitMQConstants.QUEUE_ADMIN_USER_REGISTERED)</span>
+<span class="nc" id="L27">                .withArgument(&quot;x-dead-letter-exchange&quot;, RabbitMQConstants.DLX_EXCHANGE).build();</span>
+    }
+
+    @Bean
+    public Queue stockLowAlertQueue() {
+<span class="nc" id="L32">        return QueueBuilder.durable(RabbitMQConstants.QUEUE_ADMIN_STOCK_LOW)</span>
+<span class="nc" id="L33">                .withArgument(&quot;x-dead-letter-exchange&quot;, RabbitMQConstants.DLX_EXCHANGE).build();</span>
+    }
+    
+    @Bean
+    public Queue stockRestockedQueue() {
+<span class="nc" id="L38">        return QueueBuilder.durable(RabbitMQConstants.QUEUE_ADMIN_STOCK_RESTOCKED)</span>
+<span class="nc" id="L39">                .withArgument(&quot;x-dead-letter-exchange&quot;, RabbitMQConstants.DLX_EXCHANGE).build();</span>
+    }
+
+    @Bean
+    public TopicExchange orderExchange() {
+<span class="nc" id="L44">        return new TopicExchange(RabbitMQConstants.ORDER_EXCHANGE, true, false);</span>
+    }
+
+    @Bean
+    public DirectExchange authExchange() {
+<span class="nc" id="L49">        return new DirectExchange(RabbitMQConstants.AUTH_EXCHANGE, true, false);</span>
+    }
+
+    @Bean
+    public DirectExchange catalogExchange() {
+<span class="nc" id="L54">        return new DirectExchange(RabbitMQConstants.CATALOG_EXCHANGE, true, false);</span>
+    }
+
+    @Bean
+    public Binding bindOrderPlacedAdmin() {
+<span class="nc" id="L59">        return BindingBuilder.bind(orderPlacedAdminQueue()).to(orderExchange()).with(RabbitMQConstants.ROUTING_ORDER_PLACED);</span>
+    }
+
+    @Bean
+    public Binding bindUserRegistered() {
+<span class="nc" id="L64">        return BindingBuilder.bind(userRegisteredQueue()).to(authExchange()).with(RabbitMQConstants.ROUTING_USER_REGISTERED);</span>
+    }
+
+    @Bean
+    public Binding bindStockLowAlert() {
+<span class="nc" id="L69">        return BindingBuilder.bind(stockLowAlertQueue()).to(catalogExchange()).with(RabbitMQConstants.ROUTING_STOCK_LOW);</span>
+    }
+
+    @Bean
+    public Binding bindStockRestocked() {
+<span class="nc" id="L74">        return BindingBuilder.bind(stockRestockedQueue()).to(catalogExchange()).with(RabbitMQConstants.ROUTING_STOCK_RESTOCKED);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

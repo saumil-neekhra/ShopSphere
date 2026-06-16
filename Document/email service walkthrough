@@ -1,0 +1,37 @@
+# Notification Service Integration Walkthrough
+
+I have fully implemented the real email notification service using the credentials you provided. Here is a summary of the changes made and how the system works now.
+
+## 1. SMTP & Mail Configuration
+- **Dependency Added**: Added `spring-boot-starter-mail` to the `notification-service/pom.xml`.
+- **Config Server Setup**: Created a dedicated `notification-service.yml` inside the `central-config` folder. This file contains the connection details for `smtp.gmail.com`, your email `freeguy8085@gmail.com`, and your App Password.
+- **Email Service Component**: Created `EmailService.java`, which uses Spring's `JavaMailSender` to construct and fire off standard emails.
+
+## 2. Setting Up RabbitMQ for Asynchronous Triggers
+To avoid slowing down user requests (like signup or order placement) with synchronous email sending, we use RabbitMQ to offload the task.
+
+I've configured `RabbitMQConfig.java` to set up queues and bindings for:
+- `QUEUE_USER_REGISTERED`: For the Welcome email after successful verification.
+- `QUEUE_SIGNUP_OTP`: For sending the initial OTP when registering.
+- `QUEUE_FORGOT_PASSWORD`: For the password reset OTP.
+- `QUEUE_ORDER_PLACED`: For order confirmation emails.
+
+## 3. Emitting Events (Auth & Order Services)
+- Updated `RabbitMQPublisher.java` in the `auth-service` to include `publishSignupOtp()` and `publishForgotPasswordOtp()`.
+- Updated `AuthService.java` to call these publisher methods instead of merely printing the OTPs to the console. Now, the `auth-service` drops the OTP into RabbitMQ and immediately responds to the user.
+- *(Note: The `order-service` was already publishing `order.placed` events to the `shopsphere.order` exchange. We just tapped into that existing flow!)*
+
+## 4. Consuming Events and Sending Emails
+This is where the action happens! The `notification-service` acts as a consumer that listens to the queues.
+- **`AuthEventListener`**:
+  - Listens to `user.registered.notification` -> Calls `EmailService` to send a Welcome email.
+  - Listens to `signup.otp.notification` -> Calls `EmailService` to send the Registration OTP.
+  - Listens to `forgot.password.notification` -> Calls `EmailService` to send the Password Reset OTP.
+- **`OrderEventListener`**:
+  - Listens to `order.placed.notification` -> Extracts the email and order total from the payload, then calls `EmailService` to send an Order Confirmation email.
+
+## How to Test
+1. Make sure your **RabbitMQ** and **Config Server** are running.
+2. Start the **Notification Service**, **Auth Service**, and **Order Service**.
+3. Call the `/auth/signup/request` API endpoint with your test email. You should receive the OTP in your inbox within a few seconds!
+4. Place a test order and verify you receive an order confirmation email.

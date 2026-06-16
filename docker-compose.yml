@@ -1,0 +1,318 @@
+version: '3.8'
+
+services:
+  # === Infrastructure ===
+  mysql:
+    image: mysql:8.0
+    container_name: shopsphere-mysql
+    restart: always
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: 1234
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./backend/init-dbs.sql:/docker-entrypoint-initdb.d/init-dbs.sql
+    networks:
+      - shopsphere-network
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost" ]
+      timeout: 20s
+      retries: 10
+
+  redis:
+    image: redis:7.0-alpine
+    container_name: shopsphere-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - shopsphere-network
+
+  rabbitmq:
+    image: rabbitmq:3.12-management-alpine
+    container_name: shopsphere-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    networks:
+      - shopsphere-network
+
+  zipkin:
+    image: openzipkin/zipkin:latest
+    container_name: shopsphere-zipkin
+    ports:
+      - "9411:9411"
+    networks:
+      - shopsphere-network
+
+  # === Backend Services ===
+  config-server:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: config-server
+    container_name: shopsphere-config-server
+    ports:
+      - "8888:8888"
+    environment:
+      - CONFIG_GIT_URI=https://github.com/saumil-neekhra/shopsphere-config.git
+    networks:
+      - shopsphere-network
+
+  eureka-server:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: eureka-server
+    container_name: shopsphere-eureka-server
+    ports:
+      - "8761:8761"
+    environment:
+      SPRING_CONFIG_IMPORT: "optional:configserver:http://config-server:8888"
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka-server:8761/eureka/"}}}}'
+    depends_on:
+      - config-server
+    networks:
+      - shopsphere-network
+
+  api-gateway:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: api-gateway
+    container_name: shopsphere-api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_CONFIG_IMPORT: "optional:configserver:http://config-server:8888"
+      SPRING_DATA_REDIS_HOST: "redis"
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka-server:8761/eureka/"}}},"management":{"zipkin":{"tracing":{"endpoint":"http://zipkin:9411/api/v2/spans"}}}}'
+    depends_on:
+      - config-server
+      - eureka-server
+      - redis
+    networks:
+      - shopsphere-network
+
+  auth-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: auth-service
+    container_name: shopsphere-auth-service
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_CONFIG_IMPORT: "optional:configserver:http://config-server:8888"
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/auth_db?createDatabaseIfNotExist=true"
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka-server:8761/eureka/"}}},"spring":{"rabbitmq":{"host":"rabbitmq"}},"management":{"zipkin":{"tracing":{"endpoint":"http://zipkin:9411/api/v2/spans"}}}}'
+    depends_on:
+      mysql:
+        condition: service_healthy
+      config-server:
+        condition: service_started
+      eureka-server:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+    networks:
+      - shopsphere-network
+
+  catalog-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: catalog-service
+    container_name: shopsphere-catalog-service
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_CONFIG_IMPORT: "optional:configserver:http://config-server:8888"
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/catalog_db?createDatabaseIfNotExist=true"
+      SPRING_DATA_REDIS_HOST: "redis"
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka-server:8761/eureka/"}}},"spring":{"rabbitmq":{"host":"rabbitmq"}},"management":{"zipkin":{"tracing":{"endpoint":"http://zipkin:9411/api/v2/spans"}}}}'
+    depends_on:
+      mysql:
+        condition: service_healthy
+      config-server:
+        condition: service_started
+      eureka-server:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+    networks:
+      - shopsphere-network
+
+  order-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: order-service
+    container_name: shopsphere-order-service
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_CONFIG_IMPORT: "optional:configserver:http://config-server:8888"
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/order_db?createDatabaseIfNotExist=true"
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka-server:8761/eureka/"}}},"spring":{"rabbitmq":{"host":"rabbitmq"}},"management":{"zipkin":{"tracing":{"endpoint":"http://zipkin:9411/api/v2/spans"}}}}'
+    depends_on:
+      mysql:
+        condition: service_healthy
+      config-server:
+        condition: service_started
+      eureka-server:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+    networks:
+      - shopsphere-network
+
+  admin-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: admin-service
+    container_name: shopsphere-admin-service
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_CONFIG_IMPORT: "optional:configserver:http://config-server:8888"
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/admin_db?createDatabaseIfNotExist=true"
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka-server:8761/eureka/"}}},"spring":{"rabbitmq":{"host":"rabbitmq"}},"management":{"zipkin":{"tracing":{"endpoint":"http://zipkin:9411/api/v2/spans"}}}}'
+    depends_on:
+      mysql:
+        condition: service_healthy
+      config-server:
+        condition: service_started
+      eureka-server:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+    networks:
+      - shopsphere-network
+
+  notification-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: notification-service
+    container_name: shopsphere-notification-service
+    ports:
+      - "8085:8085"
+    environment:
+      SPRING_CONFIG_IMPORT: "optional:configserver:http://config-server:8888"
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka-server:8761/eureka/"}}},"spring":{"rabbitmq":{"host":"rabbitmq"}},"management":{"zipkin":{"tracing":{"endpoint":"http://zipkin:9411/api/v2/spans"}}}}'
+    depends_on:
+      config-server:
+        condition: service_started
+      eureka-server:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+    networks:
+      - shopsphere-network
+
+  # === Frontend ===
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: shopsphere-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - api-gateway
+    networks:
+      - shopsphere-network
+
+  # === Logging & Monitoring (Loki Stack) ===
+  loki:
+    image: grafana/loki:2.9.0
+    container_name: shopsphere-loki
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - shopsphere-network
+
+  promtail:
+    image: grafana/promtail:2.9.0
+    container_name: shopsphere-promtail
+    volumes:
+      - ./promtail-config.yml:/etc/promtail/config.yml
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/log:/var/log:ro
+    command: -config.file=/etc/promtail/config.yml
+    networks:
+      - shopsphere-network
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: shopsphere-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    networks:
+      - shopsphere-network
+
+  # === Code Quality (SonarQube) ===
+  sonarqube-db:
+    image: postgres:15
+    container_name: shopsphere-sonarqube-db
+    networks:
+      - shopsphere-network
+    environment:
+      - POSTGRES_USER=sonar
+      - POSTGRES_PASSWORD=sonar
+      - POSTGRES_DB=sonar
+    volumes:
+      - sonarqube_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sonar"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  sonarqube:
+    image: sonarqube:community
+    container_name: shopsphere-sonarqube
+    ports:
+      - "9000:9000"
+    environment:
+      - SONAR_JDBC_URL=jdbc:postgresql://sonarqube-db:5432/sonar
+      - SONAR_JDBC_USERNAME=sonar
+      - SONAR_JDBC_PASSWORD=sonar
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+    depends_on:
+      sonarqube-db:
+        condition: service_healthy
+    networks:
+      - shopsphere-network
+
+volumes:
+  mysql-data:
+  sonarqube_db_data:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:
+
+networks:
+  shopsphere-network:
+    driver: bridge

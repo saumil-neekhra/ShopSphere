@@ -1,0 +1,16 @@
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\CatalogApplication.java
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\config\RabbitMQConfig.java
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\config\SecurityConfig.java
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\config\SwaggerConfig.java
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\controller\CatalogController.java
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\entity\Category.java
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\entity\ProcessedMessage.java
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\entity\Product.java
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\entity\Review.java
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\entity\Wishlist.java
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\repository\CategoryRepository.java
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\repository\ProcessedMessageRepository.java
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\repository\ProductRepository.java
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\repository\ReviewRepository.java
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\repository\WishlistRepository.java
+C:\Users\saumi\Downloads\ShopSphere\backend\catalog-service\src\main\java\com\shopsphere\catalog\service\ProductService.java

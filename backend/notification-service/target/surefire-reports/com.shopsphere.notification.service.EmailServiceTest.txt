@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.shopsphere.notification.service.EmailServiceTest
+-------------------------------------------------------------------------------
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.279 s -- in com.shopsphere.notification.service.EmailServiceTest

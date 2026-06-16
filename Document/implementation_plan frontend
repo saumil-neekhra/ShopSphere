@@ -1,0 +1,65 @@
+# Frontend Setup & Authentication Implementation Plan
+
+This plan outlines the steps to initialize the React frontend and build the required authentication pages (Login, Signup, and Forgot Password) with a clean, minimal UI and Redux state management.
+
+## User Review Required
+
+> [!IMPORTANT]
+> Please review the "Open Questions" section regarding the **Forgot Password** flow, as the backend currently only supports password changes for *authenticated* users.
+
+## Open Questions
+
+> [!WARNING]
+> **Forgot Password vs. Change Password**
+> I reviewed your backend `AuthController.java`. There is a `/auth/changepassword/request` endpoint, but it **requires a valid JWT token** (the user must already be logged in). There is currently no endpoint for a true "Forgot Password" where an *unauthenticated* user enters their email to get an OTP.
+> 
+> **Question:** Should I build a "Change Password" page (only accessible after login), or do you want to update the backend first to support an unauthenticated "Forgot Password" endpoint before I build the frontend for it? 
+
+## Proposed Changes
+
+### Frontend Initialization & Setup
+- [NEW] Initialize a new React project using Vite (JavaScript, not TypeScript) in `c:\Users\saumi\Downloads\ShopSphere\frontend`.
+- [NEW] Install dependencies: `react-router-dom` (routing), `@reduxjs/toolkit`, `react-redux` (state management).
+
+### Folder Structure
+- [NEW] `src/components/` - Reusable UI elements (e.g., FormInput, Button, Card).
+- [NEW] `src/pages/` - Route-level components (Login, Signup, ForgotPassword).
+- [NEW] `src/layouts/` - Shared layouts (e.g., Navbar/AuthLayout).
+- [NEW] `src/store/` - Redux setup (`store.js`, `authSlice.js`).
+- [NEW] `src/hooks/` - Custom hooks (if needed).
+
+### Authentication Pages (UI & Integration)
+
+#### [NEW] `src/pages/Login.jsx`
+- Minimal centered card layout.
+- Controlled inputs: Email, Password.
+- Dispatches login async thunk to call `POST /auth/login`.
+- On success: Stores JWT token and Role in Redux/localStorage, navigates to Home/Admin based on role.
+
+#### [NEW] `src/pages/Signup.jsx`
+- Multi-step or dual-action form based on backend flow:
+  1. **Request OTP:** Inputs (Name, Email, Password, Role). Calls `POST /auth/signup/request`.
+  2. **Verify OTP:** Input (OTP). Calls `POST /auth/signup/verify` with the email and OTP.
+- On success: Navigates to Login.
+
+#### [NEW] `src/pages/ForgotPassword.jsx`
+- *Pending your answer to the open question above.* If we proceed with the current backend, it will be a "Change Password" page requiring the user to be logged in.
+
+### State Management
+
+#### [NEW] `src/store/authSlice.js`
+- Manages authentication state: `token`, `user`, `role`, `status` (idle, loading, succeeded, failed), and `error`.
+- Includes AsyncThunks for `loginUser`, `signupRequest`, `signupVerify`.
+
+### API Configuration
+- We will use native `fetch` API for all backend calls to keep dependencies minimal.
+- Base URL will be set to the API Gateway or Auth Service port (e.g., `http://localhost:8080`).
+
+## Verification Plan
+
+### Manual Verification
+1. Run the frontend (`npm run dev`).
+2. Verify the UI is clean, minimal, and centered.
+3. Test Signup: Fill the form, receive OTP (check backend logs/email), submit OTP, and verify successful registration.
+4. Test Login: Use credentials, verify token is saved, and redirection works.
+5. (If applicable) Test Password Change flow.

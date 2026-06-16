@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuthEventListener.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">notification-service</a> &gt; <a href="index.source.html" class="el_package">com.shopsphere.notification.listener</a> &gt; <span class="el_source">AuthEventListener.java</span></div><h1>AuthEventListener.java</h1><pre class="source lang-java linenums">package com.shopsphere.notification.listener;
+
+import com.shopsphere.common.constants.RabbitMQConstants;
+import com.shopsphere.notification.service.EmailService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.stereotype.Service;
+
+import java.util.Map;
+
+@Service
+<span class="nc" id="L13">@RequiredArgsConstructor</span>
+<span class="nc" id="L14">@Slf4j</span>
+public class AuthEventListener {
+
+    private final EmailService emailService;
+
+    @RabbitListener(queues = RabbitMQConstants.QUEUE_NOTIFICATION_USER_REGISTERED)
+    public void handleUserRegistration(com.shopsphere.common.message.UserRegisteredMessage payload) {
+<span class="nc" id="L21">        String email = payload.getEmail();</span>
+<span class="nc" id="L22">        log.info(&quot;Sending Welcome Email to: {}&quot;, email);</span>
+<span class="nc" id="L23">        String subject = &quot;Welcome to ShopSphere!&quot;;</span>
+<span class="nc" id="L24">        String body = &quot;Hello, thank you for registering at ShopSphere! We are thrilled to have you on board.&quot;;</span>
+<span class="nc" id="L25">        emailService.sendEmail(email, subject, body);</span>
+<span class="nc" id="L26">    }</span>
+
+    @RabbitListener(queues = RabbitMQConstants.QUEUE_NOTIFICATION_FORGOT_PASSWORD)
+    public void handleForgotPassword(Map&lt;String, String&gt; payload) {
+<span class="nc" id="L30">        String email = payload.get(&quot;email&quot;);</span>
+<span class="nc" id="L31">        String otpCode = payload.get(&quot;otp&quot;);</span>
+<span class="nc" id="L32">        log.info(&quot;Sending OTP Email to: {}&quot;, email);</span>
+<span class="nc" id="L33">        String subject = &quot;ShopSphere Password Reset&quot;;</span>
+<span class="nc" id="L34">        String body = &quot;Your OTP code for password reset is: &quot; + otpCode;</span>
+<span class="nc" id="L35">        emailService.sendEmail(email, subject, body);</span>
+<span class="nc" id="L36">    }</span>
+
+    @RabbitListener(queues = RabbitMQConstants.QUEUE_NOTIFICATION_SIGNUP_OTP)
+    public void handleSignupOtp(Map&lt;String, String&gt; payload) {
+<span class="nc" id="L40">        String email = payload.get(&quot;email&quot;);</span>
+<span class="nc" id="L41">        String otpCode = payload.get(&quot;otp&quot;);</span>
+<span class="nc" id="L42">        log.info(&quot;Sending Signup OTP Email to: {}&quot;, email);</span>
+<span class="nc" id="L43">        String subject = &quot;ShopSphere Registration OTP&quot;;</span>
+<span class="nc" id="L44">        String body = &quot;Welcome to ShopSphere! Your OTP code to verify your account is: &quot; + otpCode;</span>
+<span class="nc" id="L45">        emailService.sendEmail(email, subject, body);</span>
+<span class="nc" id="L46">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

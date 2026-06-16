@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SecurityConfig.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">auth-service</a> &gt; <a href="index.source.html" class="el_package">com.shopsphere.auth.config</a> &gt; <span class="el_source">SecurityConfig.java</span></div><h1>SecurityConfig.java</h1><pre class="source lang-java linenums">package com.shopsphere.auth.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import com.shopsphere.common.security.JwtHeaderFilter;
+
+// It defines how authentication and authorization work across the entire application.
+
+@Configuration
+@EnableWebSecurity
+<span class="nc" id="L18">public class SecurityConfig {</span>
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+<span class="nc" id="L22">        return new BCryptPasswordEncoder();</span>
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, com.shopsphere.common.util.JwtUtil jwtUtil) throws Exception {
+<span class="nc" id="L27">        http</span>
+<span class="nc" id="L28">                .csrf(csrf -&gt; csrf.disable())</span>
+<span class="nc" id="L29">                .sessionManagement(session -&gt; session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))</span>
+<span class="nc" id="L30">                .authorizeHttpRequests(auth -&gt; auth</span>
+<span class="nc" id="L31">                        .requestMatchers(&quot;/auth/signup/request&quot;, &quot;/auth/signup/verify&quot;, &quot;/auth/login&quot;, &quot;/auth/refresh&quot;,</span>
+                                &quot;/auth/forgotpassword/request&quot;, &quot;/auth/forgotpassword/verify&quot;,
+                                &quot;/auth/v3/api-docs/**&quot;, &quot;/auth/swagger-ui/**&quot;, &quot;/auth/swagger-ui.html&quot;)
+<span class="nc" id="L34">                        .permitAll()</span>
+<span class="nc" id="L35">                        .requestMatchers(&quot;/auth/admin/init&quot;).permitAll()</span>
+<span class="nc" id="L36">                        .requestMatchers(&quot;/auth/admin/create&quot;).hasRole(&quot;ADMIN&quot;)</span>
+<span class="nc" id="L37">                        .anyRequest().authenticated())</span>
+<span class="nc" id="L38">                .addFilterBefore(new JwtHeaderFilter(jwtUtil), UsernamePasswordAuthenticationFilter.class);</span>
+<span class="nc" id="L39">        return http.build();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

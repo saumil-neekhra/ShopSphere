@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CatalogController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">catalog-service</a> &gt; <a href="index.source.html" class="el_package">com.shopsphere.catalog.controller</a> &gt; <span class="el_source">CatalogController.java</span></div><h1>CatalogController.java</h1><pre class="source lang-java linenums">package com.shopsphere.catalog.controller;
+
+import com.shopsphere.catalog.service.ProductService;
+import com.shopsphere.common.dto.ApiResponse;
+import com.shopsphere.common.dto.CategoryDTO;
+import com.shopsphere.common.dto.PagedResponse;
+import com.shopsphere.common.dto.ProductDTO;
+import com.shopsphere.common.dto.CreateProductRequest;
+import com.shopsphere.common.dto.CreateCategoryRequest;
+import com.shopsphere.common.dto.ReviewDTO;
+import com.shopsphere.common.dto.ReviewRequest;
+import com.shopsphere.common.dto.WishlistDTO;
+import com.shopsphere.common.dto.WishlistRequest;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.ResponseEntity;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+import static com.shopsphere.common.constants.AppConstants.MAX_PAGE_SIZE;
+
+@RestController
+@RequestMapping(&quot;/catalog&quot;)
+<span class="nc" id="L30">@RequiredArgsConstructor</span>
+@Tag(name = &quot;Catalog Controller&quot;, description = &quot;Endpoints for managing products and categories&quot;)
+public class CatalogController {
+
+    private final ProductService productService;
+
+    // Public Endpoints
+    
+    @GetMapping(&quot;/products&quot;)
+    @Operation(summary = &quot;Get all products&quot;, description = &quot;Retrieve a paginated list of all active products&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;PagedResponse&lt;ProductDTO&gt;&gt;&gt; getAllProducts(
+            @Parameter(description = &quot;Page number (0-indexed)&quot;, example = &quot;0&quot;) 
+            @RequestParam(name = &quot;page&quot;, defaultValue = &quot;0&quot;) int page,
+            @Parameter(description = &quot;Page size&quot;, example = &quot;12&quot;) 
+            @RequestParam(name = &quot;size&quot;, defaultValue = &quot;12&quot;) int size,
+            @Parameter(description = &quot;Sort parameter (field,direction)&quot;, example = &quot;price,asc&quot;)
+            @RequestParam(name = &quot;sort&quot;, defaultValue = &quot;id,asc&quot;) String sort) {
+        
+<span class="nc" id="L48">        size = Math.min(size, MAX_PAGE_SIZE);</span>
+<span class="nc" id="L49">        String[] sortParams = sort.split(&quot;,&quot;);</span>
+<span class="nc" id="L50">        org.springframework.data.domain.Sort sortObj = org.springframework.data.domain.Sort.by(</span>
+<span class="nc" id="L51">                org.springframework.data.domain.Sort.Direction.fromString(sortParams[1]), sortParams[0]);</span>
+<span class="nc" id="L52">        Pageable pageable = PageRequest.of(page, size, sortObj);</span>
+<span class="nc" id="L53">        Page&lt;ProductDTO&gt; productPage = productService.getAllProducts(pageable);</span>
+        
+<span class="nc" id="L55">        PagedResponse&lt;ProductDTO&gt; pagedResponse = PagedResponse.&lt;ProductDTO&gt;builder()</span>
+<span class="nc" id="L56">                .content(productPage.getContent())</span>
+<span class="nc" id="L57">                .pageNumber(productPage.getNumber())</span>
+<span class="nc" id="L58">                .pageSize(productPage.getSize())</span>
+<span class="nc" id="L59">                .totalElements(productPage.getTotalElements())</span>
+<span class="nc" id="L60">                .totalPages(productPage.getTotalPages())</span>
+<span class="nc" id="L61">                .isLast(productPage.isLast())</span>
+<span class="nc" id="L62">                .build();</span>
+                
+<span class="nc" id="L64">        return ResponseEntity.ok(ApiResponse.success(pagedResponse, &quot;Fetched products&quot;));</span>
+    }
+
+    @GetMapping(&quot;/products/{id}&quot;)
+    @Operation(summary = &quot;Get product by ID&quot;, description = &quot;Retrieve detailed information about a specific product&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;ProductDTO&gt;&gt; getProductById(
+            @Parameter(description = &quot;ID of the product&quot;, example = &quot;1&quot;) 
+            @PathVariable(name = &quot;id&quot;) Long id) {
+<span class="nc" id="L72">        ProductDTO product = productService.getProductById(id);</span>
+<span class="nc" id="L73">        return ResponseEntity.ok(ApiResponse.success(product, &quot;Fetched product&quot;));</span>
+    }
+
+    @GetMapping(&quot;/featured&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;List&lt;ProductDTO&gt;&gt;&gt; getFeaturedProducts() {
+<span class="nc" id="L78">        return ResponseEntity.ok(ApiResponse.success(productService.getFeaturedProducts(), &quot;Fetched featured products&quot;));</span>
+    }
+
+    @GetMapping(&quot;/categories&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;List&lt;CategoryDTO&gt;&gt;&gt; getCategories() {
+<span class="nc" id="L83">        return ResponseEntity.ok(ApiResponse.success(productService.getAllCategories(), &quot;Fetched categories&quot;));</span>
+    }
+
+    @GetMapping(&quot;/products/search&quot;)
+    @Operation(summary = &quot;Search products&quot;, description = &quot;Searching products by name or description&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;PagedResponse&lt;ProductDTO&gt;&gt;&gt; searchProducts(
+            @Parameter(description = &quot;Search query&quot;, example = &quot;Laptop&quot;) 
+            @RequestParam(name = &quot;q&quot;) String q,
+            @Parameter(description = &quot;Page number&quot;, example = &quot;0&quot;)
+            @RequestParam(name = &quot;page&quot;, defaultValue = &quot;0&quot;) int page,
+            @Parameter(description = &quot;Page size&quot;, example = &quot;12&quot;)
+            @RequestParam(name = &quot;size&quot;, defaultValue = &quot;12&quot;) int size,
+            @Parameter(description = &quot;Sort parameter&quot;, example = &quot;price,asc&quot;)
+            @RequestParam(name = &quot;sort&quot;, defaultValue = &quot;id,asc&quot;) String sort) {
+        
+<span class="nc" id="L98">        size = Math.min(size, MAX_PAGE_SIZE);</span>
+<span class="nc" id="L99">        String[] sortParams = sort.split(&quot;,&quot;);</span>
+<span class="nc" id="L100">        org.springframework.data.domain.Sort sortObj = org.springframework.data.domain.Sort.by(</span>
+<span class="nc" id="L101">                org.springframework.data.domain.Sort.Direction.fromString(sortParams[1]), sortParams[0]);</span>
+<span class="nc" id="L102">        Pageable pageable = PageRequest.of(page, size, sortObj);</span>
+<span class="nc" id="L103">        Page&lt;ProductDTO&gt; productPage = productService.searchProducts(q, pageable);</span>
+        
+<span class="nc" id="L105">        PagedResponse&lt;ProductDTO&gt; pagedResponse = PagedResponse.&lt;ProductDTO&gt;builder()</span>
+<span class="nc" id="L106">                .content(productPage.getContent())</span>
+<span class="nc" id="L107">                .pageNumber(productPage.getNumber())</span>
+<span class="nc" id="L108">                .pageSize(productPage.getSize())</span>
+<span class="nc" id="L109">                .totalElements(productPage.getTotalElements())</span>
+<span class="nc" id="L110">                .totalPages(productPage.getTotalPages())</span>
+<span class="nc" id="L111">                .isLast(productPage.isLast())</span>
+<span class="nc" id="L112">                .build();</span>
+                
+<span class="nc" id="L114">        return ResponseEntity.ok(ApiResponse.success(pagedResponse, &quot;Search results for products&quot;));</span>
+    }
+
+    @GetMapping(&quot;/categories/search&quot;)
+    @Operation(summary = &quot;Search categories&quot;, description = &quot;Search categories by name&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;List&lt;CategoryDTO&gt;&gt;&gt; searchCategories(
+            @Parameter(description = &quot;Search query&quot;, example = &quot;Electronics&quot;)
+            @RequestParam(name = &quot;q&quot;) String q) {
+<span class="nc" id="L122">        return ResponseEntity.ok(ApiResponse.success(productService.searchCategories(q), &quot;Search results for categories&quot;));</span>
+    }
+
+    @GetMapping(&quot;/categories/{id}/products&quot;)
+    @Operation(summary = &quot;Get products by category&quot;, description = &quot;Retrieve all products within a specific category&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;List&lt;ProductDTO&gt;&gt;&gt; getProductsByCategory(
+            @Parameter(description = &quot;Category ID&quot;, example = &quot;1&quot;)
+            @PathVariable(name = &quot;id&quot;) Long id) {
+<span class="nc" id="L130">        return ResponseEntity.ok(ApiResponse.success(productService.getProductsByCategory(id), &quot;Fetched products by category&quot;));</span>
+    }
+
+    // Reviews Endpoints
+    @PostMapping(&quot;/products/{id}/reviews&quot;)
+    @Operation(summary = &quot;Add a review&quot;, description = &quot;Add a review for a product&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;ReviewDTO&gt;&gt; addReview(
+            @RequestHeader(name = &quot;X-User-Id&quot;) Long userId,
+            @PathVariable(name = &quot;id&quot;) Long id,
+            @RequestBody ReviewRequest request) {
+<span class="nc" id="L140">        return ResponseEntity.ok(ApiResponse.success(productService.addReview(userId, id, request), &quot;Review added&quot;));</span>
+    }
+
+    @GetMapping(&quot;/products/{id}/reviews&quot;)
+    @Operation(summary = &quot;Get reviews&quot;, description = &quot;Get reviews for a product&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;List&lt;ReviewDTO&gt;&gt;&gt; getReviews(
+            @PathVariable(name = &quot;id&quot;) Long id) {
+<span class="nc" id="L147">        return ResponseEntity.ok(ApiResponse.success(productService.getReviews(id), &quot;Reviews fetched&quot;));</span>
+    }
+
+    // Wishlist Endpoints
+    @GetMapping(&quot;/wishlist&quot;)
+    @Operation(summary = &quot;Get wishlist&quot;, description = &quot;Get authenticated user's wishlist&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;List&lt;WishlistDTO&gt;&gt;&gt; getWishlist(
+            @RequestHeader(name = &quot;X-User-Id&quot;) Long userId) {
+<span class="nc" id="L155">        return ResponseEntity.ok(ApiResponse.success(productService.getWishlist(userId), &quot;Wishlist fetched&quot;));</span>
+    }
+
+    @PostMapping(&quot;/wishlist&quot;)
+    @Operation(summary = &quot;Add to wishlist&quot;, description = &quot;Add a product to wishlist&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;WishlistDTO&gt;&gt; addToWishlist(
+            @RequestHeader(name = &quot;X-User-Id&quot;) Long userId,
+            @RequestBody WishlistRequest request) {
+<span class="nc" id="L163">        return ResponseEntity.ok(ApiResponse.success(productService.addToWishlist(userId, request), &quot;Added to wishlist&quot;));</span>
+    }
+
+    @DeleteMapping(&quot;/wishlist/{id}&quot;)
+    @Operation(summary = &quot;Remove from wishlist&quot;, description = &quot;Remove an item from wishlist&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;Void&gt;&gt; removeFromWishlist(
+            @RequestHeader(name = &quot;X-User-Id&quot;) Long userId,
+            @PathVariable(name = &quot;id&quot;) Long id) {
+<span class="nc" id="L171">        productService.removeFromWishlist(userId, id);</span>
+<span class="nc" id="L172">        return ResponseEntity.ok(ApiResponse.success(null, &quot;Removed from wishlist&quot;));</span>
+    }
+
+    // Admin Endpoints
+    
+    @PostMapping(&quot;/admin/products&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;ProductDTO&gt;&gt; createProduct(@RequestBody CreateProductRequest request) {
+<span class="nc" id="L179">        return ResponseEntity.ok(ApiResponse.success(productService.createProduct(request), &quot;Created product&quot;));</span>
+    }
+
+    @PutMapping(&quot;/admin/products/{id}&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;ProductDTO&gt;&gt; updateProduct(@PathVariable Long id, @RequestBody CreateProductRequest request) {
+<span class="nc" id="L184">        return ResponseEntity.ok(ApiResponse.success(productService.updateProduct(id, request), &quot;Updated product&quot;));</span>
+    }
+
+    @DeleteMapping(&quot;/admin/products/{id}&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;Void&gt;&gt; deleteProduct(@PathVariable Long id) {
+<span class="nc" id="L189">        productService.deleteProduct(id);</span>
+<span class="nc" id="L190">        return ResponseEntity.ok(ApiResponse.success(null, &quot;Deleted product&quot;));</span>
+    }
+
+    @PostMapping(&quot;/admin/categories&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;CategoryDTO&gt;&gt; createCategory(@RequestBody CreateCategoryRequest request) {
+<span class="nc" id="L195">        return ResponseEntity.ok(ApiResponse.success(productService.createCategory(request), &quot;Created category&quot;));</span>
+    }
+
+    @PutMapping(&quot;/admin/categories/{id}&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;CategoryDTO&gt;&gt; updateCategory(@PathVariable Long id, @RequestBody CreateCategoryRequest request) {
+<span class="nc" id="L200">        return ResponseEntity.ok(ApiResponse.success(productService.updateCategory(id, request), &quot;Updated category&quot;));</span>
+    }
+
+    @DeleteMapping(&quot;/admin/categories/{id}&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;Void&gt;&gt; deleteCategory(@PathVariable Long id) {
+<span class="nc" id="L205">        productService.deleteCategory(id);</span>
+<span class="nc" id="L206">        return ResponseEntity.ok(ApiResponse.success(null, &quot;Deleted category&quot;));</span>
+    }
+
+    @PutMapping(&quot;/products/{id}/increase-stock&quot;)
+    @Operation(summary = &quot;Increase product stock&quot;, description = &quot;Increase the available stock for a product (e.g. on order cancellation)&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;Void&gt;&gt; increaseStock(
+            @Parameter(description = &quot;Product ID&quot;, example = &quot;1&quot;)
+            @PathVariable(name = &quot;id&quot;) Long id, 
+            @Parameter(description = &quot;Quantity to increase&quot;, example = &quot;5&quot;)
+            @RequestParam(name = &quot;quantity&quot;) int quantity) {
+<span class="nc" id="L216">        productService.increaseStock(id, quantity);</span>
+<span class="nc" id="L217">        return ResponseEntity.ok(ApiResponse.success(null, &quot;Stock increased successfully&quot;));</span>
+    }
+    
+    @PutMapping(&quot;/products/{id}/reduce-stock&quot;)
+    @Operation(summary = &quot;Reduce product stock&quot;, description = &quot;Reduce the available stock for a product after an order&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;Void&gt;&gt; reduceStock(
+            @Parameter(description = &quot;Product ID&quot;, example = &quot;1&quot;)
+            @PathVariable(name = &quot;id&quot;) Long id, 
+            @Parameter(description = &quot;Quantity to reduce&quot;, example = &quot;2&quot;)
+            @RequestParam(name = &quot;quantity&quot;) int quantity) {
+<span class="nc" id="L227">        productService.updateStock(id, -quantity);</span>
+<span class="nc" id="L228">        return ResponseEntity.ok(ApiResponse.success(null, &quot;Stock reduced successfully&quot;));</span>
+    }
+    
+    @GetMapping(&quot;/products/{id}/stock-check&quot;)
+    @Operation(summary = &quot;Check product stock&quot;, description = &quot;Verify if a product has the requested quantity available&quot;)
+    public ResponseEntity&lt;ApiResponse&lt;Boolean&gt;&gt; checkStock(
+            @Parameter(description = &quot;Product ID&quot;, example = &quot;1&quot;)
+            @PathVariable(name = &quot;id&quot;) Long id, 
+            @Parameter(description = &quot;Quantity to check&quot;, example = &quot;1&quot;)
+            @RequestParam(name = &quot;quantity&quot;) int quantity) {
+<span class="nc" id="L238">        ProductDTO product = productService.getProductById(id);</span>
+<span class="nc bnc" id="L239" title="All 2 branches missed.">        boolean hasStock = product.getStockQuantity() &gt;= quantity;</span>
+<span class="nc" id="L240">        return ResponseEntity.ok(ApiResponse.success(hasStock, &quot;Stock check complete&quot;));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>
